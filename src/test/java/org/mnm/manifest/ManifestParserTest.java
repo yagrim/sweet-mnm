@@ -89,13 +89,44 @@ class ManifestParserTest {
                 Manifest.Chunk::bundleCrc
             )
             .containsExactly(
-                0,
+                0L,
                 512,
                 "chunkcrc1",
                 0,
                 1024,
                 "bundleA"
             );
+    }
+
+    @Test
+    void shouldParseChunkOffsetLargerThanIntegerRange() throws Exception {
+        String json = """
+            {
+              "manifest": [
+                {
+                  "path": "data/large.bin",
+                  "file_hash": "abc123",
+                  "chunks": [
+                    {
+                      "offset": 2147582653,
+                      "length": 512,
+                      "crc": "chunkcrc1",
+                      "bundle_offset": 0,
+                      "length_in_bundle": 1024,
+                      "bundle_crc": "bundleA"
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+        Path manifestFile = tempDir.resolve("large.json");
+        Files.writeString(manifestFile, json);
+
+        List<Manifest.File> files = new ManifestParser().parse(manifestFile);
+
+        assertThat(files.getFirst().chunks().getFirst().offset())
+            .isEqualTo(2_147_582_653L);
     }
 
     @Test

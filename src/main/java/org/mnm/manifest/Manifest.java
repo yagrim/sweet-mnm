@@ -67,7 +67,7 @@ public record Manifest(List<File> manifest) {
         }
     }
 
-    public record Chunk(Integer offset,
+    public record Chunk(Long offset,
                         Integer length,
                         String crc,
                         @SerializedName("bundle_offset")
