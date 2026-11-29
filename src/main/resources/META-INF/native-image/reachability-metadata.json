@@ -1793,7 +1793,7 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "java.lang.Integer",
+            "java.lang.Long",
             "java.lang.Integer",
             "java.lang.String",
             "java.lang.Integer",
