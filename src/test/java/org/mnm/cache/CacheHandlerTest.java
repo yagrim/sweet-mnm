@@ -1,5 +1,6 @@
 package org.mnm.cache;
 
+import java.nio.file.Path;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -14,11 +15,13 @@ import static org.mnm.gui.InMemorySettingsStore.CACHE_RETENTION_DAYS_KEY;
 
 class CacheHandlerTest {
 
+    private static final Path UNUSED_DOWNLOADS = Path.of("build", "unused-downloads");
+
     @Test
     void shouldInitDefaultsWhenOptionsAreNotSet() {
         InMemorySettingsStore settings = new InMemorySettingsStore(Map.of());
 
-        assertThat(new CacheHandler(settings).initDefaults()).isTrue();
+        assertThat(new CacheHandler(settings, UNUSED_DOWNLOADS).initDefaults()).isTrue();
 
         assertThat(settings.get(CACHE_AUTO_CLEAR_KEY)).isEqualTo("true");
         assertThat(settings.get(CACHE_RETENTION_DAYS_KEY)).isEqualTo("10");
@@ -28,7 +31,7 @@ class CacheHandlerTest {
     void shouldKeepRetentionDaysWhenOnlyAutoClearIsNotSet() {
         InMemorySettingsStore settings = new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, "30"));
 
-        assertThat(new CacheHandler(settings).initDefaults()).isTrue();
+        assertThat(new CacheHandler(settings, UNUSED_DOWNLOADS).initDefaults()).isTrue();
 
         assertThat(settings.get(CACHE_AUTO_CLEAR_KEY)).isEqualTo("true");
         assertThat(settings.get(CACHE_RETENTION_DAYS_KEY)).isEqualTo("30");
@@ -38,7 +41,7 @@ class CacheHandlerTest {
     void shouldNotInitDefaultsWhenOptionsAreSet() {
         InMemorySettingsStore settings = new InMemorySettingsStore(Map.of(CACHE_AUTO_CLEAR_KEY, "false"));
 
-        assertThat(new CacheHandler(settings).initDefaults()).isFalse();
+        assertThat(new CacheHandler(settings, UNUSED_DOWNLOADS).initDefaults()).isFalse();
 
         assertThat(settings.get(CACHE_AUTO_CLEAR_KEY)).isEqualTo("false");
         assertThat(settings.get(CACHE_RETENTION_DAYS_KEY)).isNull();
@@ -46,7 +49,7 @@ class CacheHandlerTest {
 
     @Test
     void shouldEnableAutoClearWhenOptionIsNotSet() {
-        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of()));
+        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of()), UNUSED_DOWNLOADS);
 
         assertThat(cacheHandler.isAutoClear()).isTrue();
     }
@@ -54,7 +57,7 @@ class CacheHandlerTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReadAutoClear(boolean value) {
-        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_AUTO_CLEAR_KEY, Boolean.toString(value))));
+        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_AUTO_CLEAR_KEY, Boolean.toString(value))), UNUSED_DOWNLOADS);
 
         assertThat(cacheHandler.isAutoClear()).isEqualTo(value);
     }
@@ -62,7 +65,7 @@ class CacheHandlerTest {
     @Test
     void shouldSaveAutoClear() {
         InMemorySettingsStore settings = new InMemorySettingsStore(Map.of());
-        CacheHandler cacheHandler = new CacheHandler(settings);
+        CacheHandler cacheHandler = new CacheHandler(settings, UNUSED_DOWNLOADS);
 
         cacheHandler.saveAutoClear(false);
         assertThat(settings.get(CACHE_AUTO_CLEAR_KEY)).isEqualTo("false");
@@ -76,7 +79,7 @@ class CacheHandlerTest {
     @ParameterizedTest
     @ValueSource(ints = {5, 10, 15, 30})
     void shouldReadValidRetentionDays(int days) {
-        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, Integer.toString(days))));
+        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, Integer.toString(days))), UNUSED_DOWNLOADS);
 
         assertThat(cacheHandler.getRetentionDays()).isEqualTo(days);
     }
@@ -84,14 +87,14 @@ class CacheHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"7", "0", "-5", "not-a-number", ""})
     void shouldUseDefaultRetentionDaysWhenValueIsInvalid(String value) {
-        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, value)));
+        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, value)), UNUSED_DOWNLOADS);
 
         assertThat(cacheHandler.getRetentionDays()).isEqualTo(10);
     }
 
     @Test
     void shouldUseDefaultRetentionDaysWhenOptionIsNotSet() {
-        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of()));
+        CacheHandler cacheHandler = new CacheHandler(new InMemorySettingsStore(Map.of()), UNUSED_DOWNLOADS);
 
         assertThat(cacheHandler.getRetentionDays()).isEqualTo(10);
     }
@@ -99,7 +102,7 @@ class CacheHandlerTest {
     @Test
     void shouldSaveRetentionDays() {
         InMemorySettingsStore settings = new InMemorySettingsStore(Map.of());
-        CacheHandler cacheHandler = new CacheHandler(settings);
+        CacheHandler cacheHandler = new CacheHandler(settings, UNUSED_DOWNLOADS);
 
         cacheHandler.saveRetentionDays(15);
 

@@ -2,6 +2,7 @@ package org.mnm.gui;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
 
@@ -18,10 +19,12 @@ import static org.mnm.config.SettingsStore.DEFAULT_UMU_PROTONPATH;
 
 class OptionsPanelTest {
 
+    private static final Path UNUSED_DOWNLOADS = Path.of("build", "unused-downloads");
+
     @Test
     void shouldReturnDefaultRunnerOptions() {
         SettingsStore settings = new InMemorySettingsStore(Map.of());
-        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings));
+        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings, UNUSED_DOWNLOADS));
 
         RunnerOptions options = panel.getRunnerOptions("other-game");
 
@@ -34,7 +37,7 @@ class OptionsPanelTest {
     @Test
     void shouldReturnCursorSizeInRunnerOptions() {
         SettingsStore settings = new InMemorySettingsStore(Map.of(InMemorySettingsStore.CURSOR_SIZE_KEY, "SCALE_150"));
-        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings));
+        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings, UNUSED_DOWNLOADS));
 
         RunnerOptions options = panel.getRunnerOptions("mnm");
 
@@ -44,7 +47,7 @@ class OptionsPanelTest {
     @Test
     void shouldShowSweetLogsBelowGeneralAndLinuxPanels() {
         SettingsStore settings = new InMemorySettingsStore(Map.of());
-        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings));
+        OptionsPanel panel = new OptionsPanel(null, settings, new CredentialsHandler(settings), new CacheHandler(settings, UNUSED_DOWNLOADS));
         panel.setSize(900, 700);
         panel.doLayout();
         panel.getComponent(0).doLayout();

@@ -72,6 +72,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(SystemOutCaptureExtension.class)
 class GuiCommandTest {
 
+    private static final Path UNUSED_DOWNLOADS = Path.of("build", "unused-downloads");
+
     @Test
     void shouldExposeCommandMetadata() {
         Command command = new GuiCommand();
@@ -171,7 +173,7 @@ class GuiCommandTest {
 
         final SettingsStore settingsStore = new ConfigDbSettingsStore(() -> dbFile);
         final AtomicReference<CompletableFuture<CacheCleaner.Result>> cleanup = new AtomicReference<>();
-        final Runnable cacheCleanupAction = () -> cleanup.set(GuiCommand.startCacheCleanup(() -> dbFile, tempDir.resolve("downloads")));
+        final Runnable cacheCleanupAction = () -> cleanup.set(GuiCommand.startCacheCleanup(() -> dbFile, new CacheHandler(settingsStore, downloads)));
 
         GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore, downloads), cacheCleanupAction);
 
@@ -199,7 +201,7 @@ class GuiCommandTest {
             configDb.addClient(new Client("mnm", "1.2.3", UPDATED, clientPath));
         }
 
-        final CacheCleaner.Result result = GuiCommand.startCacheCleanup(() -> dbFile, tempDir.resolve("downloads")).get(10, TimeUnit.SECONDS);
+        final CacheCleaner.Result result = GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
 
         assertThat(result).isEqualTo(new CacheCleaner.Result(1, 5));
         assertThat(clientPath.resolve("downloads/bundles")).doesNotExist();
@@ -221,13 +223,13 @@ class GuiCommandTest {
         ClientEventHandler.getInstance().clear();
         ClientEventHandler.getInstance().register((CacheListener) events::incrementAndGet);
         try {
-            GuiCommand.startCacheCleanup(() -> dbFile, downloads).get(10, TimeUnit.SECONDS);
+            GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, downloads)).get(10, TimeUnit.SECONDS);
             // Waits for the event sent to the Swing thread
             SwingUtilities.invokeAndWait(() -> {});
             assertThat(oldFile).doesNotExist();
             assertThat(events.get()).isEqualTo(1);
 
-            GuiCommand.startCacheCleanup(() -> dbFile, tempDir.resolve("downloads")).get(10, TimeUnit.SECONDS);
+            GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {});
             assertThat(events.get()).isEqualTo(1);
         } finally {
@@ -240,7 +242,7 @@ class GuiCommandTest {
         final InMemorySettingsStore settingsStore = new InMemorySettingsStore(Map.of(CACHE_RETENTION_DAYS_KEY, "30"));
         final AtomicInteger cleanups = new AtomicInteger();
 
-        GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore), cleanups::incrementAndGet);
+        GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore, UNUSED_DOWNLOADS), cleanups::incrementAndGet);
 
         assertThat(cleanups.get()).isZero();
         assertThat(settingsStore.get(CACHE_AUTO_CLEAR_KEY)).isEqualTo("true");
@@ -252,7 +254,7 @@ class GuiCommandTest {
         final InMemorySettingsStore settingsStore = new InMemorySettingsStore(Map.of(CACHE_AUTO_CLEAR_KEY, "true"));
         final AtomicInteger cleanups = new AtomicInteger();
 
-        GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore), cleanups::incrementAndGet);
+        GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore, UNUSED_DOWNLOADS), cleanups::incrementAndGet);
 
         assertThat(cleanups.get()).isEqualTo(1);
         assertThat(settingsStore.get(CACHE_RETENTION_DAYS_KEY)).isNull();
@@ -542,6 +544,10 @@ class GuiCommandTest {
 
     static Client testClient() {
         return new Client("mnm", "1.2.3", UPDATED, Path.of("."));
+    }
+
+    private static CacheHandler cacheHandler(Path dbFile, Path downloads) {
+        return new CacheHandler(new ConfigDbSettingsStore(() -> dbFile), downloads);
     }
 
 }
