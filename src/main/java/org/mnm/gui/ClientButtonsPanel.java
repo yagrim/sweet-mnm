@@ -147,8 +147,8 @@ class ClientButtonsPanel extends JPanel
         final boolean running = hasClient && runningSlugs.contains(client.client().slug());
         repair.setEnabled(validToken && !toInstall && !running);
 
-        refreshToken = validToken && credentialsHandler.isStoreCredentials();
-        // "Refresh" is disabled while the client runs. "Login" stays enabled to get a new token.
+        refreshToken = credentialsHandler.isStoreCredentials();
+        // With a valid token, "Refresh" is disabled while the client runs. Without it, the button stays enabled to get a new token.
         login.setEnabled((refreshToken && !running) || !validToken);
         setLoginText(refreshToken ? "Refresh" : "Login");
         setToolTip(refreshToken ? "Regenerate token with stored credentials" : "Obtain a new token");

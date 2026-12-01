@@ -104,6 +104,28 @@ class ClientButtonsHandlerTest {
     }
 
     @Test
+    void shouldShowRefreshWhenCredentialsAreStoredAndThereIsNoToken() {
+        Client client = new Client(TEST_SLUG, "1.2.3", UPDATED, Path.of("."));
+        var handler = initComponents(true);
+
+        handler.refresh(new ClientStatus(client, false, null));
+
+        assertThat(login.isEnabled()).isTrue();
+        assertLoginButton("Refresh", "Regenerate token with stored credentials");
+    }
+
+    @Test
+    void shouldShowRefreshAfterLogoutWhenCredentialsAreStored() {
+        var handler = initComponents(true);
+        handler.refresh(updatedClient("mnm"));
+
+        handler.logoutDone();
+
+        assertThat(login.isEnabled()).isTrue();
+        assertLoginButton("Refresh", "Regenerate token with stored credentials");
+    }
+
+    @Test
     void repairStartShouldDisableButtons() {
         var handler = initComponents();
 
@@ -303,7 +325,7 @@ class ClientButtonsHandlerTest {
     }
 
     @Test
-    void shouldKeepLoginEnabledWhenTokenIsNotValidAndClientRuns() {
+    void shouldKeepRefreshEnabledWhenTokenIsNotValidAndClientRuns() {
         var handler = initComponents(true);
         handler.refresh(updatedClient("mnm"));
         handler.clientStarted("mnm");
@@ -311,7 +333,7 @@ class ClientButtonsHandlerTest {
         handler.refresh(new ClientStatus(new Client("mnm", "1.2.3", UPDATED, Path.of(".")), false, null));
 
         assertThat(login.isEnabled()).isTrue();
-        assertLoginButton("Login", "Obtain a new token");
+        assertLoginButton("Refresh", "Regenerate token with stored credentials");
     }
 
     private static ClientStatus updatedClient(String slug) {
