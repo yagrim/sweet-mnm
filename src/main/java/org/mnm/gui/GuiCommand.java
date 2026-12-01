@@ -67,7 +67,7 @@ public class GuiCommand implements Command {
 
     static final String TOKEN_REJECTED_MESSAGE = """
         The access token has been revoked.
-        Click Login or Refresh to get a new one.""";
+        Click %s to get a new one.""";
 
     static final String GUI_STATE_FAILED_MESSAGE = "Could not load client information.";
 
@@ -323,7 +323,9 @@ public class GuiCommand implements Command {
             ClientStatus.updateVersions(configDb, apiEndpoint);
         } catch (ReauthenticationRequiredException e) {
             logger.info("Token rejected by the server: {}", e.getMessage());
-            onVersionCheckFailure.accept(TOKEN_REJECTED_MESSAGE);
+            // Same condition that the GUI uses to select the button label
+            final boolean storedCredentials = new CredentialsHandler(settingsStore).isStoreCredentials();
+            onVersionCheckFailure.accept(TOKEN_REJECTED_MESSAGE.formatted(storedCredentials ? "Refresh" : "Login"));
         } catch (RuntimeException e) {
             logger.info("Could not validate client versions: {}", e.getMessage());
             onVersionCheckFailure.accept(VERSION_CHECK_FAILED_MESSAGE);
