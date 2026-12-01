@@ -91,6 +91,15 @@ public class ApiServerStubs {
         return TEST_SLUG.equals(slug) ? TEST_VERSION : "publish-0.0.1.0-" + slug;
     }
 
+    public static void stubGameVersionsUnauthorized(String code) {
+        stubFor(get(urlPathEqualTo("/game/versions"))
+            .withQueryParam("token", matching(".*"))
+            .willReturn(aResponse()
+                .withStatus(401)
+                .withBody("""
+                    {"code": "%s", "status": 1}""".formatted(code))));
+    }
+
     public static void stubManifestDownload() {
         final byte[] manifest = readFromClasspathAsArray("installation/test-manifest.json");
         stubFor(get(urlPathEqualTo("/manifests/65ab2c20cf879a5a25ea4212df4f6774ef96774e.manifest"))

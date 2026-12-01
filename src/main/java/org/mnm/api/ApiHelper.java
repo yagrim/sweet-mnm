@@ -13,6 +13,7 @@ class ApiHelper {
     // 429, {"error":"Too many requests","message":"Rate limit exceeded. Maximum 5 requests per 60 seconds."}
     // 429, {"error":"Too many sign-in attempts for this account. Wait a minute and try again.","message":"Rate limit exceeded. Maximum 5 requests per 60 seconds."}
     // 429, {"error":"Too many attempts. Wait a minute and try again.","code":"two_factor_rate_limited", "status": 6}
+    // 401, {"code":"reauthentication_required","status":1}
 
     /**
      * Processes response throwing an exception based on HTTP status code only.
@@ -39,8 +40,17 @@ class ApiHelper {
         return response;
     }
 
-    static RuntimeException exception(ApiResponse response) {
+    static ApiException exception(ApiResponse response) {
+        if (isReauthenticationRequired(response)) {
+            throw new ReauthenticationRequiredException(response);
+        }
         throw new ApiException(response);
+    }
+
+    private static boolean isReauthenticationRequired(ApiResponse response) {
+        return response.statusCode() == 401
+            && response.body() != null
+            && "reauthentication_required".equals(response.body().get("code"));
     }
 
 }

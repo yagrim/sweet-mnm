@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.mnm.api.ApiConnector;
+import org.mnm.api.ReauthenticationRequiredException;
 import org.mnm.api.TokenSupplier;
 import org.mnm.cache.CacheCleaner;
 import org.mnm.cache.CacheHandler;
@@ -63,6 +64,10 @@ public class GuiCommand implements Command {
     static final String VERSION_CHECK_FAILED_MESSAGE = """
         Could not check if client is up-to-date.
         Using last known information.""";
+
+    static final String TOKEN_REJECTED_MESSAGE = """
+        The access token is not valid.
+        Click Login or Refresh to get a new one.""";
 
     static final String GUI_STATE_FAILED_MESSAGE = "Could not load client information.";
 
@@ -316,6 +321,9 @@ public class GuiCommand implements Command {
                                  SettingsStore settingsStore, Consumer<String> onVersionCheckFailure) {
         try {
             ClientStatus.updateVersions(configDb, apiEndpoint);
+        } catch (ReauthenticationRequiredException e) {
+            logger.info("Token rejected by the server: {}", e.getMessage());
+            onVersionCheckFailure.accept(TOKEN_REJECTED_MESSAGE);
         } catch (RuntimeException e) {
             logger.info("Could not validate client versions: {}", e.getMessage());
             onVersionCheckFailure.accept(VERSION_CHECK_FAILED_MESSAGE);
