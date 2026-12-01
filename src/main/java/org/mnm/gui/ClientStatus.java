@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.mnm.api.ReauthenticationRequiredException;
 import org.mnm.api.Session;
 import org.mnm.client.Factories;
 import org.mnm.config.Client;
@@ -30,6 +31,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
      * 1. Compares the versions of all clients with the ones from the API, using a single API call.
      * Outdated clients are marked as {@link Client.Status#NEEDS_UPDATE}.
      * 2. Adds new slugs returned by the API to the db as {@link Client.Status#NOT_INSTALLED}.
+     * A token that the API rejects is deleted from the db, so the user can log in again.
      */
     static void updateVersions(ConfigDb configDb, String apiEndpoint) {
         final Optional<Token> validToken = configDb.getTokens().stream()
@@ -40,7 +42,14 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
             return;
         }
 
-        final Session session = Session.login(validToken.get().token(), Factories.apiConnector(apiEndpoint));
+        final Session session;
+        try {
+            session = Session.login(validToken.get().token(), Factories.apiConnector(apiEndpoint));
+        } catch (ReauthenticationRequiredException e) {
+            // The token is not expired, so without this the GUI shows it as valid and disables Login button
+            configDb.deleteTokensByValue(validToken.get().token());
+            throw e;
+        }
         final Map<String, Client> dbClients = configDb.getClients().stream()
             .collect(Collectors.toMap(Client::slug, Function.identity()));
         for (String slug : session.getSlugs()) {

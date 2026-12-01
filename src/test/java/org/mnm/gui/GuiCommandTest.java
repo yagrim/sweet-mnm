@@ -51,6 +51,7 @@ import static org.junit.jupiter.api.io.CleanupMode.NEVER;
 import static org.mnm.ApiServerStubs.stubAccountLogin;
 import static org.mnm.ApiServerStubs.stubGameVersions;
 import static org.mnm.ApiServerStubs.stubGameVersionsForSlugs;
+import static org.mnm.ApiServerStubs.stubGameVersionsUnauthorized;
 import static org.mnm.TestUtils.expiredToken;
 import static org.mnm.TestUtils.validToken;
 import static org.mnm.config.Client.Status.NEEDS_UPDATE;
@@ -58,6 +59,7 @@ import static org.mnm.config.Client.Status.NOT_INSTALLED;
 import static org.mnm.config.SettingsStore.SELECTED_SLUG_KEY;
 import static org.mnm.gui.InMemorySettingsStore.CACHE_AUTO_CLEAR_KEY;
 import static org.mnm.gui.InMemorySettingsStore.CACHE_RETENTION_DAYS_KEY;
+import static org.mnm.gui.InMemorySettingsStore.STORE_CREDENTIALS_KEY;
 import static org.mnm.config.Client.Status.UPDATED;
 import static org.mnm.config.Environment.API_BASE_URL;
 import static org.mockito.ArgumentMatchers.any;
@@ -371,6 +373,52 @@ class GuiCommandTest {
             assertThat(guiState.selectedSlug()).isEqualTo("mnm-test");
             assertThat(guiState.clientStatus().client()).isEqualTo(new Client("mnm-test", "1.2.3", UPDATED, tempDir));
             assertThat(guiState.clientStatus().validToken()).isTrue();
+        }
+    }
+
+    @Test
+    void shouldReportRejectedTokenAndDeleteIt(@TempDir Path tempDir, WireMockRuntimeInfo wiremock) {
+        stubGameVersionsUnauthorized("reauthentication_required");
+        final List<String> messages = new ArrayList<>();
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            addClients(configDb, tempDir, "mnm");
+
+            GuiState guiState = GuiCommand.initGuiState(configDb, wiremock.getHttpBaseUrl(), Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
+
+            assertThat(messages).containsExactly(GuiCommand.TOKEN_REJECTED_MESSAGE.formatted("Login"));
+            assertThat(guiState.clientStatus().client()).isEqualTo(new Client("mnm", "1.2.3", UPDATED, tempDir));
+            assertThat(guiState.clientStatus().validToken()).isFalse();
+            assertThat(configDb.getTokens("mnm")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldAskForRefreshWhenTokenIsRejectedAndCredentialsAreStored(@TempDir Path tempDir, WireMockRuntimeInfo wiremock) {
+        stubGameVersionsUnauthorized("reauthentication_required");
+        final List<String> messages = new ArrayList<>();
+        final InMemorySettingsStore settingsStore = new InMemorySettingsStore(Map.of(STORE_CREDENTIALS_KEY, "true"));
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            addClients(configDb, tempDir, "mnm");
+
+            GuiCommand.initGuiState(configDb, wiremock.getHttpBaseUrl(), Mockito.mock(ReleaseChecker.class), settingsStore, messages::add);
+
+            assertThat(messages).containsExactly(GuiCommand.TOKEN_REJECTED_MESSAGE.formatted("Refresh"));
+        }
+    }
+
+    @Test
+    void shouldReportFailedVersionCheckForOtherUnauthorizedError(@TempDir Path tempDir, WireMockRuntimeInfo wiremock) {
+        stubGameVersionsUnauthorized("other_error");
+        final List<String> messages = new ArrayList<>();
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            addClients(configDb, tempDir, "mnm");
+
+            GuiState guiState = GuiCommand.initGuiState(configDb, wiremock.getHttpBaseUrl(), Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
+
+            assertThat(messages).containsExactly(GuiCommand.VERSION_CHECK_FAILED_MESSAGE);
         }
     }
 
