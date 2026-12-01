@@ -376,7 +376,7 @@ class GuiCommandTest {
     }
 
     @Test
-    void shouldReportRejectedTokenAndKeepIt(@TempDir Path tempDir, WireMockRuntimeInfo wiremock) {
+    void shouldReportRejectedTokenAndDeleteIt(@TempDir Path tempDir, WireMockRuntimeInfo wiremock) {
         stubGameVersionsUnauthorized("reauthentication_required");
         final List<String> messages = new ArrayList<>();
 
@@ -387,7 +387,8 @@ class GuiCommandTest {
 
             assertThat(messages).containsExactly(GuiCommand.TOKEN_REJECTED_MESSAGE);
             assertThat(guiState.clientStatus().client()).isEqualTo(new Client("mnm", "1.2.3", UPDATED, tempDir));
-            assertThat(configDb.getTokens("mnm")).hasSize(1);
+            assertThat(guiState.clientStatus().validToken()).isFalse();
+            assertThat(configDb.getTokens("mnm")).isEmpty();
         }
     }
 

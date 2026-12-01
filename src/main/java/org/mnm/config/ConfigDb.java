@@ -258,6 +258,15 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
+    public int deleteTokensByValue(String token) {
+        try (PreparedStatement ps = connection.prepareStatement("delete from tokens where token = ?")) {
+            ps.setString(1, token);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public int deleteTokens(String slug) {
         try (PreparedStatement ps = connection.prepareStatement("delete from tokens where slug = ?")) {
             ps.setString(1, slug);
