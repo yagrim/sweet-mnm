@@ -66,7 +66,7 @@ public class GuiCommand implements Command {
         Using last known information.""";
 
     static final String TOKEN_REJECTED_MESSAGE = """
-        The access token is not valid.
+        The access token has been revoked.
         Click Login or Refresh to get a new one.""";
 
     static final String GUI_STATE_FAILED_MESSAGE = "Could not load client information.";

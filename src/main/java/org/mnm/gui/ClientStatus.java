@@ -46,7 +46,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
         try {
             session = Session.login(validToken.get().token(), Factories.apiConnector(apiEndpoint));
         } catch (ReauthenticationRequiredException e) {
-            // The token is not expired, so without this the GUI shows it as valid and disables Login
+            // The token is not expired, so without this the GUI shows it as valid and disables Login button
             configDb.deleteTokensByValue(validToken.get().token());
             throw e;
         }
