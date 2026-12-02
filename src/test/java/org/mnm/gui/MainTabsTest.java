@@ -1,6 +1,7 @@
 package org.mnm.gui;
 
 import javax.swing.JFrame;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -13,6 +14,8 @@ import org.mnm.config.SettingsStore;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MainTabsTest {
+
+    private static final Path UNUSED_DOWNLOADS = Path.of("build", "unused-downloads");
 
     @Test
     @EnabledOnOs(OS.WINDOWS)
@@ -54,7 +57,7 @@ class MainTabsTest {
                 }
             }, () -> false, settingsStore, credentialsHandler, new SlugSelectorPanel(_ -> new ClientStatus(null, false, null), 1f), 1f);
 
-        var tabs = new MainTabs(settingsStore, clientPanel, new OptionsPanel(null, settingsStore, credentialsHandler, new CacheHandler(settingsStore)));
+        var tabs = new MainTabs(settingsStore, clientPanel, new OptionsPanel(null, settingsStore, credentialsHandler, new CacheHandler(settingsStore, UNUSED_DOWNLOADS)));
 
         assertThat(tabs).isNotNull();
     }

@@ -108,6 +108,10 @@ public class GuiCommand implements Command {
     }
 
     private final Supplier<Path> configDbLocator;
+    private final SettingsStore settingsStore;
+    private final CredentialsHandler credentialsHandler;
+    private final CacheHandler cacheHandler;
+
     private final GuiStarter guiStarter;
     private final PostInitializationAction postInitAction;
     private final Runnable cacheCleanupAction;
@@ -133,6 +137,9 @@ public class GuiCommand implements Command {
     // Test-only constructor. Do not call it from production code.
     GuiCommand(Supplier<Path> configDbLocator) {
         this.configDbLocator = configDbLocator;
+        this.settingsStore = new ConfigDbSettingsStore(configDbLocator);
+        this.credentialsHandler = new CredentialsHandler(settingsStore);
+        this.cacheHandler = new CacheHandler(settingsStore, Environment.getDownloadsLocation());
         this.repairAction = (slug, status, inMemoryHashing) -> repairClient(configDbLocator, slug, status, inMemoryHashing);
         this.runAction = new DetachedPlayRunner(configDbLocator);
         this.loginAction = (username, password) -> login(configDbLocator, username, password);
@@ -140,7 +147,7 @@ public class GuiCommand implements Command {
         this.selectSlugAction = slug -> storeSlug(configDbLocator, slug);
         this.guiStarter = this::startSwingInterface;
         this.postInitAction = this::postInitializeSwing;
-        this.cacheCleanupAction = () -> startCacheCleanup(configDbLocator);
+        this.cacheCleanupAction = () -> startCacheCleanup(configDbLocator, cacheHandler);
 
         this.apiConnector = Factories.apiConnector(API_BASE_URL);
         this.tokenSupplier = new PopUpTwoFactorTokenSupplier(apiConnector);
@@ -154,7 +161,6 @@ public class GuiCommand implements Command {
         initialize();
         UncaughtErrorHandler.install();
         guiStarter.start(() -> {
-            ConfigDbSettingsStore settingsStore = new ConfigDbSettingsStore(configDbLocator);
             try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
                 return initGuiState(
                     configDb,
@@ -165,7 +171,6 @@ public class GuiCommand implements Command {
                 );
             } finally {
                 // Starts after the Config DB is closed, to prevent concurrent writes
-                CacheHandler cacheHandler = new CacheHandler(settingsStore);
                 initCacheAndStartCleanup(cacheHandler, cacheCleanupAction);
             }
         });
@@ -220,9 +225,6 @@ public class GuiCommand implements Command {
     private void startSwingInterface(Supplier<GuiState> guiStateSupplier) {
         try {
             SwingUtilities.invokeAndWait(() -> {
-                final ConfigDbSettingsStore settingsStore = new ConfigDbSettingsStore(configDbLocator);
-                final CredentialsHandler credentialsHandler = new CredentialsHandler(settingsStore);
-                final CacheHandler cacheHandler = new CacheHandler(settingsStore);
                 float uiScaling = readUiScaling(settingsStore);
 
                 // For popup windows
@@ -350,18 +352,14 @@ public class GuiCommand implements Command {
         cacheCleanupAction.run();
     }
 
-    static CompletableFuture<CacheCleaner.Result> startCacheCleanup(Supplier<Path> configDbLocator) {
-        return startCacheCleanup(configDbLocator, Environment.getDownloadsLocation());
-    }
-
-    static CompletableFuture<CacheCleaner.Result> startCacheCleanup(Supplier<Path> configDbLocator, Path downloadsPath) {
+    static CompletableFuture<CacheCleaner.Result> startCacheCleanup(Supplier<Path> configDbLocator, CacheHandler cacheHandler) {
         return CompletableFuture
             .supplyAsync(() -> {
                 final List<Path> clientPaths;
                 try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
                     clientPaths = configDb.getClients().stream().map(Client::path).toList();
                 }
-                return new CacheCleaner(new CacheHandler(new ConfigDbSettingsStore(configDbLocator), downloadsPath)).clean(clientPaths);
+                return new CacheCleaner(cacheHandler).clean(clientPaths);
             })
             .whenComplete((result, error) -> {
                 if (error != null) {

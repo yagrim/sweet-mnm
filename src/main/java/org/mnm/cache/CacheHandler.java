@@ -11,7 +11,6 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.mnm.config.Environment;
 import org.mnm.config.SettingsStore;
 import org.mnm.tools.FileUtils;
 
@@ -37,39 +36,35 @@ public class CacheHandler {
     public static final List<Integer> RETENTION_DAYS = List.of(5, 10, 15, 30);
 
     private final SettingsStore settingsStore;
-    private final Path downloadsPath;
+    private final Path cachePath;
 
-    public CacheHandler(SettingsStore settingsStore) {
-        this(settingsStore, Environment.getDownloadsLocation());
-    }
-
-    public CacheHandler(SettingsStore settingsStore, Path downloadsPath) {
+    public CacheHandler(SettingsStore settingsStore, Path cachePath) {
         this.settingsStore = settingsStore;
-        this.downloadsPath = downloadsPath;
+        this.cachePath = cachePath;
     }
 
     public long getSize() {
-        return FileUtils.getFolderSize(downloadsPath);
+        return FileUtils.getFolderSize(cachePath);
     }
 
     // Deletes all files, including the manifest files
     public void clear() throws IOException {
-        FileUtils.deleteFolder(downloadsPath);
+        FileUtils.deleteFolder(cachePath);
     }
 
     // Manifest files are kept. Only clear() deletes them.
     CacheCleaner.Result deleteOlderThan(Instant threshold) {
-        if (!Files.isDirectory(downloadsPath)) {
+        if (!Files.isDirectory(cachePath)) {
             return CacheCleaner.Result.EMPTY;
         }
         final List<Path> files;
-        try (Stream<Path> stream = Files.walk(downloadsPath)) {
+        try (Stream<Path> stream = Files.walk(cachePath)) {
             files = stream
                 .filter(Files::isRegularFile)
                 .filter(file -> !isManifest(file))
                 .toList();
         } catch (IOException e) {
-            logger.warn("Could not read cache folder {}: {}", downloadsPath, e.getMessage());
+            logger.warn("Could not read cache folder {}: {}", cachePath, e.getMessage());
             return CacheCleaner.Result.EMPTY;
         }
 
