@@ -116,8 +116,8 @@ class ClientButtonsPanel extends JPanel
     }
 
     @Override
-    public void logoutDone() {
-        refresh(null);
+    public void logoutDone(ClientStatus client) {
+        refresh(client);
     }
 
     @Override
@@ -261,8 +261,8 @@ class ClientButtonsPanel extends JPanel
     }
 
     private void handleLogout(GuiCommand.LogoutAction logoutAction) {
-        logoutAction.logout(selectedSlug.get());
-        ClientEventHandler.getInstance().logoutDone();
+        final ClientStatus client = logoutAction.logout(selectedSlug.get());
+        ClientEventHandler.getInstance().logoutDone(client);
     }
 
 }

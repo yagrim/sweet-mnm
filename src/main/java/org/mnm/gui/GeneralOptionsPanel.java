@@ -17,6 +17,7 @@ import org.mnm.config.OS;
 import org.mnm.config.SettingsStore;
 import org.mnm.events.CacheListener;
 import org.mnm.events.ClientEventHandler;
+import org.mnm.events.LoginListener;
 import org.mnm.events.Refreshable;
 import org.mnm.events.RepairListener;
 import org.mnm.tools.FileUtils;
@@ -33,7 +34,7 @@ import static org.mnm.config.SettingsStore.SKIP_UI_WARNINGS;
 import static org.mnm.gui.Style.SCALE;
 
 public class GeneralOptionsPanel extends BaseOptionsPanel
-    implements RepairListener, Refreshable, CacheListener {
+    implements LoginListener, RepairListener, Refreshable, CacheListener {
 
     private final CheckboxOption debugOption;
     private final JCheckBox inMemoryHashingOption;
@@ -136,6 +137,20 @@ public class GeneralOptionsPanel extends BaseOptionsPanel
             ConsoleAllocator.allocConsole();
         }
         LoggerHandler.setDebug(selected);
+    }
+
+    @Override
+    public void loginStart() {
+    }
+
+    @Override
+    public void loginDone(ClientStatus client) {
+        this.clientStatus = client;
+    }
+
+    @Override
+    public void logoutDone(ClientStatus client) {
+        this.clientStatus = client;
     }
 
     @Override

@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +24,7 @@ import org.mnm.cache.CacheHandler;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDbSettingsStore;
 import org.mnm.config.SettingsStore;
+import org.mnm.events.ClientEventHandler;
 import org.mnm.tools.FileUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +42,64 @@ class GeneralOptionsPanelTest {
 
     @TempDir
     Path globalDir;
+
+    @AfterEach
+    void clearListeners() {
+        ClientEventHandler.getInstance().clear();
+    }
+
+    @Test
+    void shouldShowLoginWhenStoredCredentialsAreDeletedAfterLogout() {
+        ClientEventHandler.getInstance().clear();
+        InMemorySettingsStore settings = new InMemorySettingsStore(Map.of());
+        CredentialsHandler credentialsHandler = new CredentialsHandler(settings);
+        credentialsHandler.saveStoreCredentials(true);
+        GeneralOptionsPanel optionsPanel = new GeneralOptionsPanel(settings, credentialsHandler, new CacheHandler(settings, globalDir.resolve("downloads")), new JPanel());
+        Client client = new Client("test", "1.0.0", Client.Status.UPDATED, globalDir);
+        ClientButtonsPanel buttonsPanel = new ClientButtonsPanel(null, null, _ -> new ClientStatus(client, false, null), null, null, credentialsHandler, () -> "test", 1f);
+        JButton login = (JButton) ReflectionTestTools.get(buttonsPanel, "login");
+        JButton logout = (JButton) ReflectionTestTools.get(buttonsPanel, "logout");
+        ClientEventHandler.getInstance().refresh(new ClientStatus(client, true, null));
+
+        logout.doClick();
+        try (MockedStatic<ConfirmationDialog> dialogMock = Mockito.mockStatic(ConfirmationDialog.class)) {
+            dialogMock.when(() -> ConfirmationDialog.showConfirmationDialog(any(), anyString(), anyString()))
+                .thenReturn(JOptionPane.OK_OPTION);
+            option(optionsPanel, "storeCredentials").doClick();
+        }
+
+        assertThat(login.isEnabled()).isTrue();
+        assertThat(login.getText()).isEqualTo("Login");
+        assertThat(logout.isEnabled()).isFalse();
+    }
+
+    @Test
+    void shouldKeepClientStatusAndNotReadCacheOnLogout(@TempDir Path tempDir) throws IOException {
+        GeneralOptionsPanel panel = panel(new InMemorySettingsStore(Map.of()));
+        Client client = new Client("test", "1.0.0", Client.Status.UPDATED, tempDir);
+        panel.refresh(new ClientStatus(client, true, null));
+        Path downloadsPath = Files.createDirectories(globalDir.resolve("downloads"));
+        Files.writeString(downloadsPath.resolve("cache"), "cache");
+
+        panel.logoutDone(new ClientStatus(client, false, null));
+
+        assertThat(ReflectionTestTools.get(panel, "clientStatus")).isEqualTo(new ClientStatus(client, false, null));
+        assertThat(button(panel, "clearCache").getText()).isEqualTo("Clear cache (empty)");
+    }
+
+    @Test
+    void shouldKeepClientStatusAndNotReadCacheOnLogin(@TempDir Path tempDir) throws IOException {
+        GeneralOptionsPanel panel = panel(new InMemorySettingsStore(Map.of()));
+        Client client = new Client("test", "1.0.0", Client.Status.UPDATED, tempDir);
+        panel.refresh(new ClientStatus(client, false, null));
+        Path downloadsPath = Files.createDirectories(globalDir.resolve("downloads"));
+        Files.writeString(downloadsPath.resolve("cache"), "cache");
+
+        panel.loginDone(new ClientStatus(client, true, null));
+
+        assertThat(ReflectionTestTools.get(panel, "clientStatus")).isEqualTo(new ClientStatus(client, true, null));
+        assertThat(button(panel, "clearCache").getText()).isEqualTo("Clear cache (empty)");
+    }
 
     @Test
     void shouldRestorePersistedOptions() {

@@ -51,10 +51,10 @@ public class ClientEventHandler implements
     }
 
     @Override
-    public void logoutDone() {
+    public void logoutDone(ClientStatus client) {
         listeners.stream()
             .filter(l -> l instanceof LoginListener)
-            .forEach(listener -> ((LoginListener) listener).logoutDone());
+            .forEach(listener -> ((LoginListener) listener).logoutDone(client));
     }
 
     @Override

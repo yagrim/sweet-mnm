@@ -99,7 +99,7 @@ public class GuiCommand implements Command {
 
     @FunctionalInterface
     interface LogoutAction {
-        void logout(String slug);
+        ClientStatus logout(String slug);
     }
 
     @FunctionalInterface
@@ -400,9 +400,10 @@ public class GuiCommand implements Command {
         return new ClientStatus(configDb.getClient(slug), true, claims.expirationTime());
     }
 
-    private static void logout(Supplier<Path> configDbLocator, String slug) {
+    static ClientStatus logout(Supplier<Path> configDbLocator, String slug) {
         try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
             configDb.deleteTokens(slug);
+            return ClientStatus.read(configDb, slug);
         }
     }
 

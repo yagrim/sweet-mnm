@@ -9,5 +9,5 @@ public interface LoginListener extends EventListener {
     // TODO Rename to Login Successful
     void loginDone(ClientStatus client);
 
-    void logoutDone();
+    void logoutDone(ClientStatus client);
 }
