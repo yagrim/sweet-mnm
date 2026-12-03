@@ -1,8 +1,7 @@
-package org.mnm;
+package org.mnm.nativeimage;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.FileSystem;
@@ -16,20 +15,16 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mnm.nativeimage.ReachabilityMetadataReader.ResourceGlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class ReachabilityMetadataResourcesTest {
-
-    private static final Path METADATA = Path.of("src/main/resources/META-INF/native-image/reachability-metadata.json");
 
     private static final List<String> CLASSPATH_RESOURCES = classpathResources();
 
@@ -37,22 +32,10 @@ class ReachabilityMetadataResourcesTest {
     private static final String SQLITE_LINUX_NATIVES = "org/sqlite/native/Linux/";
     private static final String SQLITE_WINDOWS_NATIVES = "org/sqlite/native/Windows/";
 
-    record ResourceGlob(String module, String glob) {
-    }
-
     static Stream<Named<ResourceGlob>> resourceGlobs() throws IOException {
-        try (Reader reader = Files.newBufferedReader(METADATA)) {
-            final JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-            return root.getAsJsonArray("resources").asList().stream()
-                .map(JsonElement::getAsJsonObject)
-                .filter(resource -> resource.has("glob"))
-                .map(resource -> new ResourceGlob(
-                    resource.has("module") ? resource.get("module").getAsString() : null,
-                    resource.get("glob").getAsString()))
-                .map(resourceGlob -> Named.of(resourceGlob.toString(), resourceGlob))
-                .toList()
-                .stream();
-        }
+        return ReachabilityMetadataReader.read(ReachabilityMetadataReader.PROJECT_METADATA)
+            .resourceGlobs().stream()
+            .map(resourceGlob -> Named.of(resourceGlob.toString(), resourceGlob));
     }
 
     @ParameterizedTest
