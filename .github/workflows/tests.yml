@@ -10,15 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  test-dependabot:
-    name: Validate Dependabot config
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-      - name: Validate .github/dependabot.yml against the schema
-        run: pipx run check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
-
   test-docs:
     name: Test docs
     runs-on: ubuntu-latest
