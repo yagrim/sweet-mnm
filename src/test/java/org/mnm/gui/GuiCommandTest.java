@@ -357,6 +357,23 @@ class GuiCommandTest {
     }
 
     @Test
+    void shouldDeleteTokenAndReturnClientWithoutValidTokenOnLogout(@TempDir Path tempDir) {
+        final Path dbFile = tempDir.resolve("config.db");
+        try (ConfigDb configDb = ConfigDb.open(dbFile)) {
+            addClients(configDb, tempDir, "mnm-test");
+        }
+
+        ClientStatus clientStatus = GuiCommand.logout(() -> dbFile, "mnm-test");
+
+        assertThat(clientStatus.client().slug()).isEqualTo("mnm-test");
+        assertThat(clientStatus.validToken()).isFalse();
+        assertThat(clientStatus.expiresAt()).isNull();
+        try (ConfigDb configDb = ConfigDb.open(dbFile)) {
+            assertThat(configDb.getTokens("mnm-test")).isEmpty();
+        }
+    }
+
+    @Test
     void shouldInitGuiStateFromConfigDbWhenVersionCheckFails(@TempDir Path tempDir, SystemOutCaptureExtension out) {
         LoggerHandler.setInfo(true);
         final List<String> messages = new ArrayList<>();

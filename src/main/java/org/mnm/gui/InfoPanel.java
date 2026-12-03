@@ -82,7 +82,7 @@ public class InfoPanel extends JPanel
     }
 
     @Override
-    public void logoutDone() {
+    public void logoutDone(ClientStatus client) {
         this.updateText("Token deleted");
     }
 

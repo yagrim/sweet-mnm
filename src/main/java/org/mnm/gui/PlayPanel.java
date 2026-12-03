@@ -117,7 +117,7 @@ public class PlayPanel extends JPanel
     }
 
     @Override
-    public void logoutDone() {
+    public void logoutDone(ClientStatus client) {
         setPlayAllowed(false);
     }
 

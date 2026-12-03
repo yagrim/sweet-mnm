@@ -119,7 +119,7 @@ class ClientButtonsHandlerTest {
         var handler = initComponents(true);
         handler.refresh(updatedClient("mnm"));
 
-        handler.logoutDone();
+        handler.logoutDone(new ClientStatus(new Client("mnm", "1.2.3", UPDATED, Path.of(".")), false, null));
 
         assertThat(login.isEnabled()).isTrue();
         assertLoginButton("Refresh", "Regenerate token with stored credentials");
@@ -183,7 +183,7 @@ class ClientButtonsHandlerTest {
         var handler = initComponents();
 
         handler.loginDone(clientStatus);
-        handler.logoutDone();
+        handler.logoutDone(new ClientStatus(client, false, null));
 
         assertThat(install.isEnabled()).isFalse();
         assertThat(repair.isEnabled()).isFalse();
@@ -208,7 +208,10 @@ class ClientButtonsHandlerTest {
     void shouldLogoutSelectedSlug() {
         final AtomicReference<String> loggedOutSlug = new AtomicReference<>();
         Client client = new Client("other-game", "1.2.3", UPDATED, Path.of("."));
-        var handler = new ClientButtonsPanel(null, null, loggedOutSlug::set, null, null,
+        var handler = new ClientButtonsPanel(null, null, slug -> {
+            loggedOutSlug.set(slug);
+            return new ClientStatus(client, false, null);
+        }, null, null,
             new CredentialsHandler(new InMemorySettingsStore(Map.of())), () -> "other-game", 1f);
         logout = getButton(handler, "logout");
         handler.refresh(new ClientStatus(client, true, null));

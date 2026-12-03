@@ -89,7 +89,7 @@ class PlayPanelTest {
 
         var panel = initComponents();
         panel.refresh(clientStatus);
-        panel.logoutDone();
+        panel.logoutDone(new ClientStatus(client(UPDATED), false, null));
 
         assertThat(play.isEnabled()).isFalse();
     }

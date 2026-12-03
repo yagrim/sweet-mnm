@@ -38,24 +38,9 @@ class MainTabsTest {
         JFrame root = new JFrame();
         CredentialsHandler credentialsHandler = new CredentialsHandler(settingsStore);
         ClientPanel clientPanel = new ClientPanel(root,
-            new GuiCommand.LoginAction() {
-                @Override
-                public ClientStatus login(String username, String password) {
-                    return null;
-                }
-            },
-            new GuiCommand.LogoutAction() {
-                @Override
-                public void logout(String slug) {
-
-                }
-            },
-            new GuiCommand.RepairAction() {
-                @Override
-                public ClientStatus repair(String slug, Client.Status status, boolean inMemoryHashing) {
-                    return null;
-                }
-            }, () -> false, settingsStore, credentialsHandler, new SlugSelectorPanel(_ -> new ClientStatus(null, false, null), 1f), 1f);
+            (username, password) -> null,
+            slug -> null,
+            (slug, status, inMemoryHashing) -> null, () -> false, settingsStore, credentialsHandler, new SlugSelectorPanel(_ -> new ClientStatus(null, false, null), 1f), 1f);
 
         var tabs = new MainTabs(settingsStore, clientPanel, new OptionsPanel(null, settingsStore, credentialsHandler, new CacheHandler(settingsStore, UNUSED_DOWNLOADS)));
 
