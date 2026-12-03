@@ -1,0 +1,137 @@
+name: Bug report
+description: Tell us about a problem with Sweet Launcher.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for your time!
+        Give as much information as you can. If you do not know an answer, write "I do not know".
+
+        Before you start:
+        * Read the [Troubleshooting](https://github.com/yagrim/sweet-mnm#troubleshooting) section of the README. It can have a solution for your problem.
+        * Look at the [open issues](https://github.com/yagrim/sweet-mnm/issues). If a person reported the same problem, add a comment to that issue. Do not make a new issue.
+
+  - type: input
+    id: version
+    attributes:
+      label: Sweet version
+      description: |
+        As shown at the bottom of the "Client" tab, for example `Sweet v1.2.3 (abc1234)`.
+        Or run `sweet version` in a terminal.
+      placeholder: Sweet v1.2.3 (abc1234)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: Sweet build
+      description: Which file did you download from the releases page?
+      options:
+        - Linux build (linux-X64.zip, file "sweet")
+        - Windows build (file "sweet.exe", run with Proton)
+        - I do not know
+    validations:
+      required: true
+
+  - type: dropdown
+    id: runner
+    attributes:
+      label: How do you start Sweet?
+      options:
+        - Steam (Proton)
+        - Lutris
+        - UMU (umu-run)
+        - From a terminal (./sweet gui)
+        - Other (write it in "More information")
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and Proton version
+      description: |
+        Example: "SteamOS 3.7, Proton 10.0-3" or "Fedora 43, GE-Proton10-25".
+        In Steam, you can see the Proton version in the game "Properties" > "Compatibility".
+      placeholder: SteamOS 3.7, Proton 10.0-3
+    validations:
+      required: false
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What occurred?
+      description: Tell us what you saw. Copy the exact text of each error message.
+      placeholder: |
+        I clicked "Install". The progress bar stopped at 45% and did not move for 10 minutes.
+        A window showed this message: "..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      placeholder: The install completes and the "Play" button becomes available.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Write each action that you did, in sequence.
+      placeholder: |
+        1. Start Sweet from Steam.
+        2. Click "Login" and type my username and password.
+        3. Click "Install".
+        4. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How frequently does it occur?
+      options:
+        - Each time
+        - Sometimes
+        - One time only
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log files
+      description: |
+        The log files help us find the cause of the problem. To get them:
+        1. Open the "Options" tab and select "Enable debug".
+        2. Do the steps that cause the problem again.
+        3. In the "Options" tab, the "Sweet logs" box shows the folder with the log files.
+        4. Attach the the files. Sweet does not write your password or your token in the log files. But, before you attach a file, look at it and remove personal data.
+      placeholder: Drag the log files here.
+    validations:
+      required: false
+
+  - type: textarea
+    id: more
+    attributes:
+      label: More information
+      description: Other things that can help (screenshots, video, os logs,...). For example, "it started after I updated Proton", or "it worked in the previous Sweet version".
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I looked at the open issues and I did not find the same problem.
+          required: true
+        - label: My report does not contain my password, my token or other personal data.
+          required: true

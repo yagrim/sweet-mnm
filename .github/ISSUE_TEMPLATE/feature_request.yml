@@ -1,0 +1,60 @@
+name: Feature request
+description: Suggest a new function or a change to Sweet Launcher.
+title: "[Feature]: "
+labels:
+  - feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for your time!
+
+        Before you start, look at the [open issues](https://github.com/yagrim/sweet-mnm/issues) and at the "Future work" section of the [README](https://github.com/yagrim/sweet-mnm#future-work).
+        If a similar idea is already there, add a comment to that issue.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem do you have?
+      description: Tell us what is difficult or not possible now.
+      placeholder: Each time I start the game, I must change the cursor size again.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: What do you want Sweet to do?
+      description: Tell us how the new function must work for you.
+      placeholder: Keep the cursor size that I selected in the "Options" tab.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do now?
+      description: Tell us if you use a different solution or a workaround now.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: Sweet build
+      description: Which build do you use?
+      options:
+        - Linux build
+        - Windows build (with Proton)
+        - Both
+        - I do not know
+    validations:
+      required: false
+
+  - type: textarea
+    id: more
+    attributes:
+      label: More information
+      description: Screenshots, drawings or links that help to explain your idea.
+    validations:
+      required: false
