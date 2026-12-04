@@ -5,6 +5,7 @@ import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -18,6 +19,11 @@ import org.mnm.events.RepairFilesListener;
 
 import static org.mnm.gui.Style.SCALE;
 
+/**
+ * Shows the progress of the installer in three progress bars.
+ * Note: The installer sends its events on a worker thread. This panel moves each update to the
+ * Event Dispatch Thread (EDT), in the same sequence as the events. Only the EDT changes the bars.
+ */
 public class DualProgressPanel extends JPanel
     implements
     FilesValidationListener,
@@ -54,56 +60,65 @@ public class DualProgressPanel extends JPanel
         ClientEventHandler.getInstance().register(this);
     }
 
+    // Always use invokeLater, also on the EDT. Then the reset and the installer events
+    // go into one queue, and the EDT applies them in the sequence that they occur.
+    private static void onEdt(Runnable update) {
+        SwingUtilities.invokeLater(update);
+    }
+
     public void resetProgress() {
-        manifest.reset();
-        download.reset();
-        assembly.reset();
+        onEdt(() -> {
+            manifest.reset();
+            download.reset();
+            assembly.reset();
+        });
     }
 
     // FilesValidationListener
     @Override
     public void validationStart(int filesCount) {
-        manifest.setMaximum(filesCount);
+        onEdt(() -> manifest.setMaximum(filesCount));
     }
 
     @Override
     public void fileValidated() {
-        manifest.increment(1);
+        onEdt(() -> manifest.increment(1));
     }
 
     // DownloadListener
     @Override
     public void dataToDownload(long bytes) {
-        download.setMaximum(bytes);
+        onEdt(() -> download.setMaximum(bytes));
     }
 
     @Override
     public void dataDownloaded(long bytes, long bytesPerSecond) {
-        download.increment(bytes, bytesPerSecond);
+        onEdt(() -> download.increment(bytes, bytesPerSecond));
     }
 
     // RepairFilesListener
     @Override
     public void filesToInstall(int filesCount) {
-        download.setMaximum(Long.valueOf(filesCount));
+        onEdt(() -> download.setMaximum(Long.valueOf(filesCount)));
     }
 
     @Override
     public void fileInstalled() {
-        download.increment(1L);
+        onEdt(() -> download.increment(1L));
     }
 
     // AssemblyListener
     @Override
     public void dataToAssemble(long bytes) {
-        assembly.setMaximum(bytes);
+        onEdt(() -> assembly.setMaximum(bytes));
     }
 
     @Override
     public void dataAssembled(long bytes) {
-        assembly.increment(bytes);
+        onEdt(() -> assembly.increment(bytes));
     }
 
+    // Call the methods of the bars only on the EDT.
     static abstract class ProgressBarPanel<T> extends JPanel {
 
         protected final JLabel label;
@@ -175,11 +190,8 @@ public class DualProgressPanel extends JPanel
 
         @Override
         void increment(Integer amount) {
-            int value;
-            synchronized (bar) {
-                value = bar.getValue() + amount;
-                bar.setValue(value);
-            }
+            final int value = bar.getValue() + amount;
+            bar.setValue(value);
             label.setText("%s... %s of %s files".formatted(labelTitle, value, bar.getMaximum()));
         }
 
@@ -221,20 +233,14 @@ public class DualProgressPanel extends JPanel
 
         // A speed of 0 keeps the current speed.
         void increment(long amount, long bytesPerSecond) {
-            long current;
-            String currentSpeed;
-            synchronized (bar) {
-                value += amount;
-                current = value;
-                bar.setValue(toKiloBytes(current));
-                if (bytesPerSecond > 0) {
-                    speed = formatSpeed(bytesPerSecond);
-                }
-                currentSpeed = speed;
+            value += amount;
+            bar.setValue(toKiloBytes(value));
+            if (bytesPerSecond > 0) {
+                speed = formatSpeed(bytesPerSecond);
             }
             final String text = "%s... %s of %s %s".formatted(
-                labelTitle, toMegaBytes(current) / progressMultiplier, toMegaBytes(maximum), "MB");
-            label.setText(currentSpeed == null ? text : "%s (%s)".formatted(text, currentSpeed));
+                labelTitle, toMegaBytes(value) / progressMultiplier, toMegaBytes(maximum), "MB");
+            label.setText(speed == null ? text : "%s (%s)".formatted(text, speed));
         }
 
         static String formatSpeed(long bytesPerSecond) {
