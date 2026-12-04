@@ -5,5 +5,6 @@ public interface DownloadListener extends EventListener {
 
     void dataToDownload(long bytes);
 
-    void dataDownloaded(long bytes);
+    // bytesPerSecond is 0 when there is no speed yet.
+    void dataDownloaded(long bytes, long bytesPerSecond);
 }

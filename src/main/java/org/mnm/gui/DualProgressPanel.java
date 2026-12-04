@@ -8,6 +8,7 @@ import javax.swing.JProgressBar;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.util.Locale;
 
 import org.mnm.events.AssemblyListener;
 import org.mnm.events.ClientEventHandler;
@@ -25,7 +26,7 @@ public class DualProgressPanel extends JPanel
     RepairFilesListener {
 
     private final ProgressBarPanel manifest;
-    private final ProgressBarPanel download;
+    private final FileSizeBar download;
     private final ProgressBarPanel assembly;
 
     public DualProgressPanel(String labelText1, String labelText2, String labelText3, Color backgroundColor, float uiScaling) {
@@ -37,7 +38,7 @@ public class DualProgressPanel extends JPanel
     }
 
     // Test-only constructor. Do not call it from production code.
-    DualProgressPanel(ProgressBarPanel manifest, ProgressBarPanel download, ProgressBarPanel assembly, Color backgroundColor) {
+    DualProgressPanel(ProgressBarPanel manifest, FileSizeBar download, ProgressBarPanel assembly, Color backgroundColor) {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         setBackground(backgroundColor);
@@ -77,8 +78,8 @@ public class DualProgressPanel extends JPanel
     }
 
     @Override
-    public void dataDownloaded(long bytes) {
-        download.increment(bytes);
+    public void dataDownloaded(long bytes, long bytesPerSecond) {
+        download.increment(bytes, bytesPerSecond);
     }
 
     // RepairFilesListener
@@ -191,6 +192,7 @@ public class DualProgressPanel extends JPanel
 
         long value;
         private long maximum = 100 * MEGABYTE;
+        private String speed;
         private final int progressMultiplier;
 
         FileSizeBar(String labelText, Color barColor, Color backgroundColor, float uiScaling, int progressMultiplier) {
@@ -214,14 +216,32 @@ public class DualProgressPanel extends JPanel
 
         @Override
         void increment(Long amount) {
+            increment(amount, 0);
+        }
+
+        // A speed of 0 keeps the current speed.
+        void increment(long amount, long bytesPerSecond) {
             long current;
+            String currentSpeed;
             synchronized (bar) {
                 value += amount;
                 current = value;
                 bar.setValue(toKiloBytes(current));
+                if (bytesPerSecond > 0) {
+                    speed = formatSpeed(bytesPerSecond);
+                }
+                currentSpeed = speed;
             }
-            label.setText("%s... %s of %s %s".formatted(
-                labelTitle, toMegaBytes(current) / progressMultiplier, toMegaBytes(maximum), "MB"));
+            final String text = "%s... %s of %s %s".formatted(
+                labelTitle, toMegaBytes(current) / progressMultiplier, toMegaBytes(maximum), "MB");
+            label.setText(currentSpeed == null ? text : "%s (%s)".formatted(text, currentSpeed));
+        }
+
+        static String formatSpeed(long bytesPerSecond) {
+            if (bytesPerSecond < MEGABYTE) {
+                return "%d KB/s".formatted(bytesPerSecond / KILOBYTE);
+            }
+            return String.format(Locale.ROOT, "%.1f MB/s", (double) bytesPerSecond / MEGABYTE);
         }
 
         // Round up, so that a file that is not empty has a size of at least 1 KB.
@@ -236,6 +256,7 @@ public class DualProgressPanel extends JPanel
         public void reset() {
             super.reset();
             this.value = 0;
+            this.speed = null;
         }
 
     }

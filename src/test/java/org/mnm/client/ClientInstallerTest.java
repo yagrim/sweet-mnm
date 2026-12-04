@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -28,6 +29,8 @@ import org.mnm.client.InstallerOptions.FileCheck;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.Token;
+import org.mnm.events.ClientEventHandler;
+import org.mnm.events.DownloadListener;
 import org.mnm.tools.PanicException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -302,6 +305,42 @@ class ClientInstallerTest {
         shouldRepairAndReInstallMissingFiles(fileCheck, tempDir, out, wiremock);
         shouldRepairAndFixCorruptedFiles(fileCheck, tempDir, out, wiremock);
         shouldRemoveOrphanFiles(fileCheck, tempDir, out, wiremock);
+    }
+
+    @Test
+    void shouldSendDownloadSpeedOnlyForDataFromTheNetwork(SystemOutCaptureExtension out, WireMockRuntimeInfo wiremock, @TempDir Path tempDir) throws SQLException {
+        LoggerHandler.setInfo(true);
+        final List<Long> speeds = new CopyOnWriteArrayList<>();
+        final ClientEventHandler eventHandler = ClientEventHandler.getInstance();
+        eventHandler.clear();
+        eventHandler.register(new DownloadListener() {
+            @Override
+            public void dataToDownload(long bytes) {
+            }
+
+            @Override
+            public void dataDownloaded(long bytes, long bytesPerSecond) {
+                speeds.add(bytesPerSecond);
+            }
+        });
+
+        try {
+            shouldInstallClientFromScratch(xxhsum, tempDir, out, wiremock);
+
+            assertThat(speeds)
+                .isNotEmpty()
+                .allSatisfy(speed -> assertThat(speed).isPositive());
+
+            // The bundles are in the cache: the repair does not download data, so there is no speed
+            speeds.clear();
+            shouldRepairAndReInstallMissingFiles(xxhsum, tempDir, out, wiremock);
+
+            assertThat(speeds)
+                .isNotEmpty()
+                .allSatisfy(speed -> assertThat(speed).isZero());
+        } finally {
+            eventHandler.clear();
+        }
     }
 
     void shouldInstallClientFromScratch(FileCheck fileCheck, Path tempDir, SystemOutCaptureExtension out, WireMockRuntimeInfo wiremock) throws SQLException {

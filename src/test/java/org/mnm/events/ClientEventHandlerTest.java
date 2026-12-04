@@ -1,6 +1,7 @@
 package org.mnm.events;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,28 @@ class ClientEventHandlerTest {
 
         assertThat(ref1.get()).isEqualTo(24);
         assertThat(ref2.get()).isEqualTo(99);
+    }
+
+    @Test
+    void shouldCallDownloadListenerWithDataAndDownloadSpeed() {
+        final var data = new AtomicLong();
+        final var speed = new AtomicLong();
+        eventHandler.register(new DownloadListener() {
+            @Override
+            public void dataToDownload(long bytes) {
+            }
+
+            @Override
+            public void dataDownloaded(long bytes, long bytesPerSecond) {
+                data.set(bytes);
+                speed.set(bytesPerSecond);
+            }
+        });
+
+        eventHandler.dataDownloaded(1024, 4096);
+
+        assertThat(data.get()).isEqualTo(1024);
+        assertThat(speed.get()).isEqualTo(4096);
     }
 
     @Test
