@@ -114,10 +114,10 @@ public class ClientEventHandler implements
     }
 
     @Override
-    public void dataDownloaded(long bytes) {
+    public void dataDownloaded(long bytes, long bytesPerSecond) {
         listeners.stream()
             .filter(l -> l instanceof DownloadListener)
-            .forEach(listener -> ((DownloadListener) listener).dataDownloaded(bytes));
+            .forEach(listener -> ((DownloadListener) listener).dataDownloaded(bytes, bytesPerSecond));
     }
 
     @Override

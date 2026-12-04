@@ -3,7 +3,7 @@
 ## Rules
 
 1. Always use ASD-STE100 Simplified Technical English. This applies to all text: answers in the CLI and text in files (comments, documentation, commit messages).
-2. Do not add JavaDoc comments unless the user asks for them explicitly.
+2. Do not add JavaDoc comments unless the user asks for them explicitly. Exception: a JavaDoc comment on a class is permitted. Keep it concise, and write about the responsibilities of the class. If you add other information that is not about the responsibilities, start it with "Note:".
 3. Implement each feature and each fix in its own git branch. Do not work directly on `main`.
 4. To make a git commit, always use the `/git-commit` skill. Do not run `git commit` directly. Make a commit only when the user asks for it.
 5. Do not add references to Claude in commits or pull requests. For example, do not add a "Co-Authored-By: Claude" line to commit messages, and do not add a "Generated with Claude Code" line to PR descriptions. Reason: the human author is responsible for the code, not Claude.

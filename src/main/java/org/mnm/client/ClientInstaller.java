@@ -56,6 +56,7 @@ public class ClientInstaller {
     private final InstallationMonitor installationMonitor = new InstallationMonitor();
 
     private final FileHelper fileHelper = new FileHelper();
+    private final DownloadSpeedMeter downloadSpeedMeter = new DownloadSpeedMeter();
 
     class InstallationMonitor implements InstallationListener {
 
@@ -281,11 +282,14 @@ public class ClientInstaller {
 
                 if (!fileExists(downloadPath)) {
                     logger.info("Downloading bundle: {}", downloadPath.toAbsolutePath());
-                    Downloader.downloadFile(buildUrl(chunksUrl, bundleName).toString(), downloadPath);
+                    downloadSpeedMeter.record(() -> {
+                        Downloader.downloadFile(buildUrl(chunksUrl, bundleName).toString(), downloadPath);
+                        return downloadPath.toFile().length();
+                    });
                 } else {
                     logger.info("Retrieved bundle from cache: {}", downloadPath.toAbsolutePath());
                 }
-                eventHandler.dataDownloaded(bundle.bundleLength());
+                eventHandler.dataDownloaded(bundle.bundleLength(), downloadSpeedMeter.bytesPerSecond());
 
                 String crc = compact(HashFunctions.InMemory.crc64(downloadPath));
                 if (!crc.equals(bundle.bundleCrc())) {

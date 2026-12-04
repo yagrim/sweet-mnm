@@ -214,6 +214,59 @@ class ProgressBarPanelTest {
         }
 
         @Test
+        void shouldShowDownloadSpeed() {
+            final FileSizeBar fileSizeBar = (FileSizeBar) progressBar;
+            fileSizeBar.setMaximum(Long.valueOf(FACTOR * 16));
+
+            fileSizeBar.increment(FACTOR * 8L, 0L);
+            assertProgressValues(0, 16 * KB, 8 * KB);
+            assertThat(label.getText()).isEqualTo("Test label... 8 of 16 MB");
+
+            fileSizeBar.increment(FACTOR * 2L, 3L * FACTOR + FACTOR / 2);
+            assertProgressValues(0, 16 * KB, 10 * KB);
+            assertThat(label.getText()).isEqualTo("Test label... 10 of 16 MB (3.5 MB/s)");
+
+            fileSizeBar.increment(FACTOR * 2L, 512L * KB);
+            assertThat(label.getText()).isEqualTo("Test label... 12 of 16 MB (512 KB/s)");
+        }
+
+        @Test
+        void shouldKeepDownloadSpeedWhenSpeedIsZero() {
+            final FileSizeBar fileSizeBar = (FileSizeBar) progressBar;
+            fileSizeBar.setMaximum(Long.valueOf(FACTOR * 16));
+
+            fileSizeBar.increment(FACTOR * 2L, 2L * FACTOR);
+            assertThat(label.getText()).isEqualTo("Test label... 2 of 16 MB (2.0 MB/s)");
+
+            fileSizeBar.increment(FACTOR * 2L, 0L);
+            assertThat(label.getText()).isEqualTo("Test label... 4 of 16 MB (2.0 MB/s)");
+
+            progressBar.increment(Long.valueOf(FACTOR * 2));
+            assertThat(label.getText()).isEqualTo("Test label... 6 of 16 MB (2.0 MB/s)");
+        }
+
+        @Test
+        void shouldResetDownloadSpeed() {
+            ((FileSizeBar) progressBar).increment(FACTOR * 1L, 2L * FACTOR);
+            assertThat(label.getText()).isEqualTo("Test label... 1 of 100 MB (2.0 MB/s)");
+
+            progressBar.reset();
+
+            progressBar.increment(Long.valueOf(FACTOR * 3));
+            assertThat(label.getText()).isEqualTo("Test label... 3 of 100 MB");
+        }
+
+        @Test
+        void shouldFormatSpeed() {
+            assertThat(FileSizeBar.formatSpeed(0)).isEqualTo("0 KB/s");
+            assertThat(FileSizeBar.formatSpeed(1023)).isEqualTo("0 KB/s");
+            assertThat(FileSizeBar.formatSpeed(100L * KB)).isEqualTo("100 KB/s");
+            assertThat(FileSizeBar.formatSpeed(FACTOR - 1)).isEqualTo("1023 KB/s");
+            assertThat(FileSizeBar.formatSpeed(FACTOR)).isEqualTo("1.0 MB/s");
+            assertThat(FileSizeBar.formatSpeed(25L * FACTOR + FACTOR / 4)).isEqualTo("25.3 MB/s");
+        }
+
+        @Test
         void shouldResetProgressButNotLabel() {
             assertProgressValues(0, 100, 0);
             progressBar.increment(Long.valueOf(FACTOR * 1));

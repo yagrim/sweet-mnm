@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 class DualProgressPanelTest {
 
     private ProgressBarPanel validationBar;
-    private ProgressBarPanel downloadBar;
+    private FileSizeBar downloadBar;
     private ProgressBarPanel assemblyBar;
 
     private DualProgressPanel panel;
@@ -53,10 +53,10 @@ class DualProgressPanelTest {
         verify(downloadBar, Mockito.times(1)).setMaximum(Mockito.eq(123L));
         verifyNoInteractions(validationBar, assemblyBar);
 
-        panel.dataDownloaded(123L);
-        panel.dataDownloaded(321L);
-        verify(downloadBar, Mockito.times(1)).increment(123L);
-        verify(downloadBar, Mockito.times(1)).increment(321L);
+        panel.dataDownloaded(123L, 0L);
+        panel.dataDownloaded(321L, 2048L);
+        verify(downloadBar, Mockito.times(1)).increment(123L, 0L);
+        verify(downloadBar, Mockito.times(1)).increment(321L, 2048L);
         verifyNoInteractions(validationBar, assemblyBar);
     }
 
@@ -83,7 +83,7 @@ class DualProgressPanelTest {
         return Mockito.spy(bar);
     }
 
-    private static ProgressBarPanel mockFileSizeBar(int id, int progressMultiplier) {
+    private static FileSizeBar mockFileSizeBar(int id, int progressMultiplier) {
         var bar = new FileSizeBar("Bar " + id, Color.GREEN, Color.GREEN, 1f, progressMultiplier);
         return Mockito.spy(bar);
     }
