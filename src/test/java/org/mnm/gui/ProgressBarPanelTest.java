@@ -16,7 +16,6 @@ import org.mnm.gui.DualProgressPanel.ProgressBarPanel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The bars must be changed only on the EDT.
 @ExtendWith(RunOnEdtExtension.class)
 class ProgressBarPanelTest {
 

@@ -62,12 +62,12 @@ public class DualProgressPanel extends JPanel
 
     // Always use invokeLater, also on the EDT. Then the reset and the installer events
     // go into one queue, and the EDT applies them in the sequence that they occur.
-    private static void onEdt(Runnable update) {
+    private static void runOnEdt(Runnable update) {
         SwingUtilities.invokeLater(update);
     }
 
     public void resetProgress() {
-        onEdt(() -> {
+        runOnEdt(() -> {
             manifest.reset();
             download.reset();
             assembly.reset();
@@ -77,45 +77,45 @@ public class DualProgressPanel extends JPanel
     // FilesValidationListener
     @Override
     public void validationStart(int filesCount) {
-        onEdt(() -> manifest.setMaximum(filesCount));
+        runOnEdt(() -> manifest.setMaximum(filesCount));
     }
 
     @Override
     public void fileValidated() {
-        onEdt(() -> manifest.increment(1));
+        runOnEdt(() -> manifest.increment(1));
     }
 
     // DownloadListener
     @Override
     public void dataToDownload(long bytes) {
-        onEdt(() -> download.setMaximum(bytes));
+        runOnEdt(() -> download.setMaximum(bytes));
     }
 
     @Override
     public void dataDownloaded(long bytes, long bytesPerSecond) {
-        onEdt(() -> download.increment(bytes, bytesPerSecond));
+        runOnEdt(() -> download.increment(bytes, bytesPerSecond));
     }
 
     // RepairFilesListener
     @Override
     public void filesToInstall(int filesCount) {
-        onEdt(() -> download.setMaximum(Long.valueOf(filesCount)));
+        runOnEdt(() -> download.setMaximum(Long.valueOf(filesCount)));
     }
 
     @Override
     public void fileInstalled() {
-        onEdt(() -> download.increment(1L));
+        runOnEdt(() -> download.increment(1L));
     }
 
     // AssemblyListener
     @Override
     public void dataToAssemble(long bytes) {
-        onEdt(() -> assembly.setMaximum(bytes));
+        runOnEdt(() -> assembly.setMaximum(bytes));
     }
 
     @Override
     public void dataAssembled(long bytes) {
-        onEdt(() -> assembly.increment(bytes));
+        runOnEdt(() -> assembly.increment(bytes));
     }
 
     // Call the methods of the bars only on the EDT.
