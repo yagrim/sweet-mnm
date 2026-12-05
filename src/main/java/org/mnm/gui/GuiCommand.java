@@ -33,10 +33,10 @@ import org.mnm.client.InstallerOptions;
 import org.mnm.client.LoginService;
 import org.mnm.client.RunnerOptions;
 import org.mnm.client.SlugSelection;
+import org.mnm.config.CachedSettingsStore;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.ConfigDbLocator;
-import org.mnm.config.ConfigDbSettingsStore;
 import org.mnm.config.Environment;
 import org.mnm.config.OS;
 import org.mnm.config.SettingsStore;
@@ -137,14 +137,14 @@ public class GuiCommand implements Command {
     // Test-only constructor. Do not call it from production code.
     GuiCommand(Supplier<Path> configDbLocator) {
         this.configDbLocator = configDbLocator;
-        this.settingsStore = new ConfigDbSettingsStore(configDbLocator);
+        this.settingsStore = new CachedSettingsStore(configDbLocator);
         this.credentialsHandler = new CredentialsHandler(settingsStore);
         this.cacheHandler = new CacheHandler(settingsStore, Environment.getDownloadsLocation());
         this.repairAction = (slug, status, inMemoryHashing) -> repairClient(configDbLocator, slug, status, inMemoryHashing);
         this.runAction = new DetachedPlayRunner(configDbLocator);
         this.loginAction = (username, password) -> login(configDbLocator, username, password);
         this.logoutAction = slug -> logout(configDbLocator, slug);
-        this.selectSlugAction = slug -> storeSlug(configDbLocator, slug);
+        this.selectSlugAction = slug -> storeSlug(configDbLocator, settingsStore, slug);
         this.guiStarter = this::startSwingInterface;
         this.postInitAction = this::postInitializeSwing;
         this.cacheCleanupAction = () -> startCacheCleanup(configDbLocator, cacheHandler);
@@ -385,9 +385,10 @@ public class GuiCommand implements Command {
             .clientStatus(clientStatus);
     }
 
-    static ClientStatus storeSlug(Supplier<Path> configDbLocator, String slug) {
+    // The slug is written through the SettingsStore, to keep its cache up-to-date
+    static ClientStatus storeSlug(Supplier<Path> configDbLocator, SettingsStore settingsStore, String slug) {
+        settingsStore.put(SELECTED_SLUG_KEY, slug);
         try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
-            configDb.putSettings(SELECTED_SLUG_KEY, slug);
             return loadGuiState(configDb, slug).clientStatus();
         }
     }

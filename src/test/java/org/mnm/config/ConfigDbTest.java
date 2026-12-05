@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Nested;
@@ -262,6 +263,27 @@ class ConfigDbTest {
                 config.deleteSettings("setting");
 
                 assertThat(config.getSettings("setting")).isNull();
+            }
+        }
+
+        @Test
+        void shouldReturnAllSettings(@TempDir Path tempDir) {
+            final Path dbFile = testConfigDatabase(tempDir);
+
+            try (ConfigDb config = ConfigDb.open(dbFile)) {
+                config.putSettings("setting-1", "value-1");
+                config.putSettings("setting-2", "value-2");
+
+                assertThat(config.getAllSettings()).containsExactlyInAnyOrderEntriesOf(Map.of("setting-1", "value-1", "setting-2", "value-2"));
+            }
+        }
+
+        @Test
+        void shouldReturnEmptyMapWithoutSettings(@TempDir Path tempDir) {
+            final Path dbFile = testConfigDatabase(tempDir);
+
+            try (ConfigDb config = ConfigDb.open(dbFile)) {
+                assertThat(config.getAllSettings()).isEmpty();
             }
         }
     }

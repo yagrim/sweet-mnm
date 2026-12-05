@@ -9,7 +9,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -282,6 +284,20 @@ public class ConfigDb implements AutoCloseable {
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getString("value") : null;
             }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public Map<String, String> getAllSettings() {
+        try (PreparedStatement ps = connection.prepareStatement("select key, value from settings")) {
+            final Map<String, String> settings = new HashMap<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    settings.put(rs.getString("key"), rs.getString("value"));
+                }
+            }
+            return settings;
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }

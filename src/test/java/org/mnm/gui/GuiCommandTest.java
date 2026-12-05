@@ -37,6 +37,7 @@ import org.mnm.cache.CacheCleaner;
 import org.mnm.cache.CacheHandler;
 import org.mnm.client.ClientRunner;
 import org.mnm.client.InstallerOptions;
+import org.mnm.config.CachedSettingsStore;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.ConfigDbSettingsStore;
@@ -343,7 +344,7 @@ class GuiCommandTest {
 
         try (MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
 
-            ClientStatus clientStatus = GuiCommand.storeSlug(() -> dbFile, "mnm-test");
+            ClientStatus clientStatus = GuiCommand.storeSlug(() -> dbFile, new ConfigDbSettingsStore(() -> dbFile), "mnm-test");
 
             assertThat(clientStatus.client().slug()).isEqualTo("mnm-test");
             assertThat(clientStatus.validToken()).isTrue();
@@ -353,6 +354,26 @@ class GuiCommandTest {
             assertThat(configDb.getSettings(SELECTED_SLUG_KEY)).isEqualTo("mnm-test");
             // Stored selection is used on next start
             assertThat(GuiCommand.loadGuiState(configDb, configDb.getSettings(SELECTED_SLUG_KEY)).selectedSlug()).isEqualTo("mnm-test");
+        }
+    }
+
+    @Test
+    void shouldKeepCachedSettingsUpToDateWhenSlugIsSelected(@TempDir Path tempDir) {
+        final Path dbFile = tempDir.resolve("config.db");
+        try (ConfigDb configDb = ConfigDb.open(dbFile)) {
+            addClients(configDb, tempDir, "mnm-test", "mnm");
+            configDb.putSettings(SELECTED_SLUG_KEY, "mnm");
+        }
+        final SettingsStore settingsStore = new CachedSettingsStore(() -> dbFile);
+        assertThat(settingsStore.get(SELECTED_SLUG_KEY)).isEqualTo("mnm");
+
+        try (MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
+            GuiCommand.storeSlug(() -> dbFile, settingsStore, "mnm-test");
+        }
+
+        assertThat(settingsStore.get(SELECTED_SLUG_KEY)).isEqualTo("mnm-test");
+        try (ConfigDb configDb = ConfigDb.open(dbFile)) {
+            assertThat(configDb.getSettings(SELECTED_SLUG_KEY)).isEqualTo("mnm-test");
         }
     }
 
