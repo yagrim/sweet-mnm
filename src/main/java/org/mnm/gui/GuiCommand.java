@@ -310,12 +310,14 @@ public class GuiCommand implements Command {
 
     // The GUI does not use the Config DB while the game runs, possibly for hours.
     // Without an open connection, a replaced DB file does not cause write errors, and no lock can stay.
+    // The close runs after the current Swing event: the "client started" event of the Play button
+    // refreshes the panels, and the panels read settings after the game starts.
     static PlayAction closeConfigDbAfterStart(PlayAction playAction, ConfigDbProvider configDbProvider) {
         return options -> {
             try {
                 return playAction.run(options);
             } finally {
-                configDbProvider.closeWhenIdle();
+                SwingUtilities.invokeLater(configDbProvider::closeWhenIdle);
             }
         };
     }

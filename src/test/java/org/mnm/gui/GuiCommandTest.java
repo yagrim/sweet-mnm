@@ -184,7 +184,7 @@ class GuiCommandTest {
     }
 
     @Test
-    void shouldCloseSharedConfigDbAfterGameStarts(@TempDir Path tempDir) {
+    void shouldCloseSharedConfigDbAfterGameStarts(@TempDir Path tempDir) throws Exception {
         try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
             final List<ConfigDb> used = new ArrayList<>();
             final GuiCommand.PlayAction play = GuiCommand.closeConfigDbAfterStart(options -> {
@@ -196,6 +196,7 @@ class GuiCommandTest {
             }, configDbProvider);
 
             play.run(null);
+            waitForSwingEvents();
 
             assertThat(used).hasSize(1);
             assertThat(catchThrowable(used.get(0)::getClients)).isInstanceOf(RuntimeException.class);
@@ -204,7 +205,7 @@ class GuiCommandTest {
     }
 
     @Test
-    void shouldCloseSharedConfigDbWhenGameStartFails(@TempDir Path tempDir) {
+    void shouldCloseSharedConfigDbWhenGameStartFails(@TempDir Path tempDir) throws Exception {
         try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
             final ConfigDb configDb = configDbProvider.get();
             configDb.close();
@@ -213,19 +214,46 @@ class GuiCommandTest {
             }, configDbProvider);
 
             final Throwable thrown = catchThrowable(() -> play.run(null));
+            waitForSwingEvents();
 
             assertThat(thrown).isInstanceOf(IllegalStateException.class);
             assertThat(catchThrowable(configDb::getClients)).isInstanceOf(RuntimeException.class);
         }
     }
 
+    // The Play button sends the "client started" event after the game starts, and the panels read settings
     @Test
-    void shouldKeepSharedConfigDbOpenAfterGameStartsUntilOtherUserReleasesIt(@TempDir Path tempDir) {
+    void shouldCloseSharedConfigDbAfterSettingsReadInSamePlayEvent(@TempDir Path tempDir) throws Exception {
+        try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
+            final SettingsStore settingsStore = new ConfigDbSettingsStore(configDbProvider);
+            final GuiCommand.PlayAction play = GuiCommand.closeConfigDbAfterStart(options -> null, configDbProvider);
+            final AtomicReference<ConfigDb> afterStart = new AtomicReference<>();
+
+            SwingUtilities.invokeAndWait(() -> {
+                play.run(null);
+                settingsStore.get(SELECTED_SLUG_KEY);
+                afterStart.set(configDbProvider.get());
+                afterStart.get().close();
+            });
+            waitForSwingEvents();
+
+            assertThat(catchThrowable(afterStart.get()::getClients)).isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    private static void waitForSwingEvents() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+        });
+    }
+
+    @Test
+    void shouldKeepSharedConfigDbOpenAfterGameStartsUntilOtherUserReleasesIt(@TempDir Path tempDir) throws Exception {
         try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
             final ConfigDb repair = configDbProvider.get();
             final GuiCommand.PlayAction play = GuiCommand.closeConfigDbAfterStart(options -> null, configDbProvider);
 
             play.run(null);
+            waitForSwingEvents();
 
             assertThat(repair.getClients()).isEmpty();
             repair.close();
