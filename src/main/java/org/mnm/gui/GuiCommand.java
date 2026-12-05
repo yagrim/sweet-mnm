@@ -6,7 +6,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.Container;
 import java.awt.Font;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,6 +38,7 @@ import org.mnm.client.SlugSelection;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.ConfigDbLocator;
+import org.mnm.config.ConfigDbProvider;
 import org.mnm.config.ConfigDbSettingsStore;
 import org.mnm.config.Environment;
 import org.mnm.config.OS;
@@ -107,7 +110,7 @@ public class GuiCommand implements Command {
         Process run(RunnerOptions options);
     }
 
-    private final Supplier<Path> configDbLocator;
+    private final ConfigDbProvider configDbProvider;
     private final SettingsStore settingsStore;
     private final CredentialsHandler credentialsHandler;
     private final CacheHandler cacheHandler;
@@ -136,18 +139,19 @@ public class GuiCommand implements Command {
     // NOTE: we wrap logic in Actions to keep ConfigDB handling here
     // Test-only constructor. Do not call it from production code.
     GuiCommand(Supplier<Path> configDbLocator) {
-        this.configDbLocator = configDbLocator;
-        this.settingsStore = new ConfigDbSettingsStore(configDbLocator);
+        this.configDbProvider = new ConfigDbProvider(configDbLocator);
+        final Supplier<ConfigDb> configDbSupplier = configDbProvider::get;
+        this.settingsStore = new ConfigDbSettingsStore(configDbProvider);
         this.credentialsHandler = new CredentialsHandler(settingsStore);
         this.cacheHandler = new CacheHandler(settingsStore, Environment.getDownloadsLocation());
-        this.repairAction = (slug, status, inMemoryHashing) -> repairClient(configDbLocator, slug, status, inMemoryHashing);
-        this.runAction = new DetachedPlayRunner(configDbLocator);
-        this.loginAction = (username, password) -> login(configDbLocator, username, password);
-        this.logoutAction = slug -> logout(configDbLocator, slug);
-        this.selectSlugAction = slug -> storeSlug(configDbLocator, slug);
+        this.repairAction = (slug, status, inMemoryHashing) -> repairClient(configDbSupplier, slug, status, inMemoryHashing);
+        this.runAction = closeConfigDbAfterStart(new DetachedPlayRunner(configDbSupplier), configDbProvider);
+        this.loginAction = (username, password) -> login(configDbSupplier, username, password);
+        this.logoutAction = slug -> logout(configDbSupplier, slug);
+        this.selectSlugAction = slug -> storeSlug(configDbSupplier, slug);
         this.guiStarter = this::startSwingInterface;
         this.postInitAction = this::postInitializeSwing;
-        this.cacheCleanupAction = () -> startCacheCleanup(configDbLocator, cacheHandler);
+        this.cacheCleanupAction = () -> startCacheCleanup(configDbSupplier, cacheHandler);
 
         this.apiConnector = Factories.apiConnector(API_BASE_URL);
         this.tokenSupplier = new PopUpTwoFactorTokenSupplier(apiConnector);
@@ -160,8 +164,10 @@ public class GuiCommand implements Command {
 
         initialize();
         UncaughtErrorHandler.install();
+        // The window listener closes the Config DB on a normal close. This is for other cases.
+        Runtime.getRuntime().addShutdownHook(new Thread(configDbProvider::close, "config-db-close"));
         guiStarter.start(() -> {
-            try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+            try (ConfigDb configDb = configDbProvider.get()) {
                 return initGuiState(
                     configDb,
                     apiEndpoint,
@@ -170,7 +176,7 @@ public class GuiCommand implements Command {
                     message -> SwingUtilities.invokeLater(() -> MessageDialog.showWarningMessageDialogSync(message))
                 );
             } finally {
-                // Starts after the Config DB is closed, to prevent concurrent writes
+                // Starts after the GUI state is read
                 initCacheAndStartCleanup(cacheHandler, cacheCleanupAction);
             }
         });
@@ -243,6 +249,7 @@ public class GuiCommand implements Command {
                 this.newReleaseBar = new NewReleaseBar(uiScaling);
 
                 frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+                frame.addWindowListener(configDbCloser(configDbProvider));
                 Container contentPane = frame.getContentPane();
                 contentPane.setLayout(new BoxLayout(contentPane, BoxLayout.Y_AXIS));
                 contentPane.add(tabs);
@@ -291,8 +298,30 @@ public class GuiCommand implements Command {
         frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
     }
 
-    private ClientStatus repairClient(Supplier<Path> configDbLocator, String slug, Client.Status status, boolean inMemoryHashing) {
-        try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+    // Background tasks can still use the Config DB after the window closes, thus it closes when idle
+    static WindowListener configDbCloser(ConfigDbProvider configDbProvider) {
+        return new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                configDbProvider.closeWhenIdle();
+            }
+        };
+    }
+
+    // The GUI does not use the Config DB while the game runs, possibly for hours.
+    // Without an open connection, a replaced DB file does not cause write errors, and no lock can stay.
+    static PlayAction closeConfigDbAfterStart(PlayAction playAction, ConfigDbProvider configDbProvider) {
+        return options -> {
+            try {
+                return playAction.run(options);
+            } finally {
+                configDbProvider.closeWhenIdle();
+            }
+        };
+    }
+
+    private ClientStatus repairClient(Supplier<ConfigDb> configDbSupplier, String slug, Client.Status status, boolean inMemoryHashing) {
+        try (ConfigDb configDb = configDbSupplier.get()) {
 
             final InstallerOptions options = InstallerOptions.forRepair(slug, inMemoryHashing);
 
@@ -303,8 +332,8 @@ public class GuiCommand implements Command {
         }
     }
 
-    private ClientStatus login(Supplier<Path> configDbLocator, String username, String password) {
-        try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+    private ClientStatus login(Supplier<ConfigDb> configDbSupplier, String username, String password) {
+        try (ConfigDb configDb = configDbSupplier.get()) {
 
             new LoginService(configDb, apiConnector)
                 .login(username, password, getWorkDir(), tokenSupplier);
@@ -352,11 +381,11 @@ public class GuiCommand implements Command {
         cacheCleanupAction.run();
     }
 
-    static CompletableFuture<CacheCleaner.Result> startCacheCleanup(Supplier<Path> configDbLocator, CacheHandler cacheHandler) {
+    static CompletableFuture<CacheCleaner.Result> startCacheCleanup(Supplier<ConfigDb> configDbSupplier, CacheHandler cacheHandler) {
         return CompletableFuture
             .supplyAsync(() -> {
                 final List<Path> clientPaths;
-                try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+                try (ConfigDb configDb = configDbSupplier.get()) {
                     clientPaths = configDb.getClients().stream().map(Client::path).toList();
                 }
                 return new CacheCleaner(cacheHandler).clean(clientPaths);
@@ -385,8 +414,8 @@ public class GuiCommand implements Command {
             .clientStatus(clientStatus);
     }
 
-    static ClientStatus storeSlug(Supplier<Path> configDbLocator, String slug) {
-        try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+    static ClientStatus storeSlug(Supplier<ConfigDb> configDbSupplier, String slug) {
+        try (ConfigDb configDb = configDbSupplier.get()) {
             configDb.putSettings(SELECTED_SLUG_KEY, slug);
             return loadGuiState(configDb, slug).clientStatus();
         }
@@ -400,8 +429,8 @@ public class GuiCommand implements Command {
         return new ClientStatus(configDb.getClient(slug), true, claims.expirationTime());
     }
 
-    static ClientStatus logout(Supplier<Path> configDbLocator, String slug) {
-        try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+    static ClientStatus logout(Supplier<ConfigDb> configDbSupplier, String slug) {
+        try (ConfigDb configDb = configDbSupplier.get()) {
             configDb.deleteTokens(slug);
             return ClientStatus.read(configDb, slug);
         }
@@ -411,15 +440,15 @@ public class GuiCommand implements Command {
 
         private static final long EARLY_EXIT_SECONDS = 3;
 
-        private final Supplier<Path> configDbLocator;
+        private final Supplier<ConfigDb> configDbSupplier;
 
-        DetachedPlayRunner(Supplier<Path> configDbLocator) {
-            this.configDbLocator = configDbLocator;
+        DetachedPlayRunner(Supplier<ConfigDb> configDbSupplier) {
+            this.configDbSupplier = configDbSupplier;
         }
 
         @Override
         public Process run(RunnerOptions options) {
-            try (ConfigDb configDb = ConfigDb.open(configDbLocator.get())) {
+            try (ConfigDb configDb = configDbSupplier.get()) {
                 final ClientRunner.ClientRuntime runtime = new ClientRunner(configDb).runDetached(options);
                 watchEarlyExit(runtime);
                 return runtime.process();

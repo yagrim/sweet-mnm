@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -49,14 +50,26 @@ public class ConfigDb implements AutoCloseable {
         );
         """;
 
-    private final Connection connection;
+    static final int BUSY_TIMEOUT_MS = 5000;
 
-    private ConfigDb(Connection connection) {
+    private final Connection connection;
+    // Only for a shared instance: tells the ConfigDbProvider that a caller does not use the instance anymore
+    private final Consumer<ConfigDb> releaser;
+
+    private ConfigDb(Connection connection, Consumer<ConfigDb> releaser) {
         this.connection = connection;
+        this.releaser = releaser;
     }
 
-    // TODO handle multiple & concurrent openings
-    public static final ConfigDb open(Path dbFile) {
+    public static ConfigDb open(Path dbFile) {
+        return open(dbFile, null);
+    }
+
+    static ConfigDb openShared(Path dbFile, Consumer<ConfigDb> releaser) {
+        return open(dbFile, releaser);
+    }
+
+    private static ConfigDb open(Path dbFile, Consumer<ConfigDb> releaser) {
         boolean dbFileExists = dbFile.toFile().exists();
         logger.debug("Opening Config DB: {}", dbFile.toAbsolutePath());
         if (!dbFileExists) {
@@ -64,14 +77,31 @@ public class ConfigDb implements AutoCloseable {
         }
         try {
             var connection = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
-            return new ConfigDb(connection).initialize();
+            return new ConfigDb(connection, releaser).initialize();
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
     }
 
+    // For a shared instance, this only releases it: only the ConfigDbProvider closes the connection.
+    // Callers can use try-with-resources in the same way for both.
+    // Not synchronized for a shared instance: the releaser locks the provider, and the provider locks this instance to close it.
     @Override
     public void close() {
+        if (releaser != null) {
+            releaser.accept(this);
+            return;
+        }
+        synchronized (this) {
+            closeConnection();
+        }
+    }
+
+    synchronized void closeShared() {
+        closeConnection();
+    }
+
+    private void closeConnection() {
         try {
             connection.close();
             logger.debug("Config DB closed");
@@ -85,6 +115,7 @@ public class ConfigDb implements AutoCloseable {
             final List<String> tableNames = getTableNames(connection);
             try (Statement stmt = connection.createStatement()) {
                 stmt.execute("PRAGMA foreign_keys = ON;");
+                stmt.execute("PRAGMA busy_timeout = " + BUSY_TIMEOUT_MS + ";");
             }
             if (!tableNames.contains("clients")) {
                 createTableSchema(connection, CLIENTS);
@@ -120,7 +151,7 @@ public class ConfigDb implements AutoCloseable {
 
     private static final String INSERT_CLIENT_QUERY = "INSERT INTO clients (slug, version, status, path) VALUES (?, ?, ?, ?)";
 
-    public void addClient(Client client) {
+    public synchronized void addClient(Client client) {
         try (PreparedStatement ps = connection.prepareStatement(INSERT_CLIENT_QUERY)) {
             ps.setString(1, client.slug());
             ps.setString(2, client.version());
@@ -135,7 +166,7 @@ public class ConfigDb implements AutoCloseable {
 
     private static final String INSERT_TOKEN_QUERY = "INSERT INTO tokens (slug, token) VALUES (?, ?)";
 
-    public int addToken(Token token) {
+    public synchronized int addToken(Token token) {
         try (PreparedStatement ps = connection.prepareStatement(INSERT_TOKEN_QUERY)) {
             ps.setString(1, token.slug());
             ps.setString(2, token.token());
@@ -156,11 +187,11 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public List<Client> getClients() {
+    public synchronized List<Client> getClients() {
         return select("clients", null, Mappers::mapClient);
     }
 
-    public Client getClient(String slug) {
+    public synchronized Client getClient(String slug) {
         try (PreparedStatement ps = connection.prepareStatement("select * from clients where slug = ? group by slug")) {
             ps.setString(1, slug);
             try (ResultSet rs = ps.executeQuery()) {
@@ -177,15 +208,15 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public List<Token> getTokens(String slug) {
+    public synchronized List<Token> getTokens(String slug) {
         return select("tokens", "slug = '%s'".formatted(slug), Mappers::mapToken);
     }
 
-    public List<Token> getTokens() {
+    public synchronized List<Token> getTokens() {
         return select("tokens", null, Mappers::mapToken);
     }
 
-    public Token getToken(int id) {
+    public synchronized Token getToken(int id) {
         try (PreparedStatement ps = connection.prepareStatement("select * from tokens where id = ? order by id")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -215,7 +246,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void updateClient(String slug, String version, Client.Status status, Path path) {
+    public synchronized void updateClient(String slug, String version, Client.Status status, Path path) {
         try (PreparedStatement ps = connection.prepareStatement("update clients set version = ?, status = ?, path = ? where slug = ?")) {
             ps.setString(1, version);
             ps.setString(2, status.name());
@@ -227,7 +258,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void updateClient(String slug, String version, Client.Status status) {
+    public synchronized void updateClient(String slug, String version, Client.Status status) {
         try (PreparedStatement ps = connection.prepareStatement("update clients set version = ?, status = ? where slug = ?")) {
             ps.setString(1, version);
             ps.setString(2, status.name());
@@ -238,7 +269,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void updateClientStatus(String slug, Client.Status status) {
+    public synchronized void updateClientStatus(String slug, Client.Status status) {
         try (PreparedStatement ps = connection.prepareStatement("update clients set status = ? where slug = ?")) {
             ps.setString(1, status.name());
             ps.setString(2, slug);
@@ -248,7 +279,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void updateToken(Integer id, String token) {
+    public synchronized void updateToken(Integer id, String token) {
         try (PreparedStatement ps = connection.prepareStatement("update tokens set token = ? where id = ?")) {
             ps.setString(1, token);
             ps.setInt(2, id);
@@ -258,7 +289,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public int deleteTokensByValue(String token) {
+    public synchronized int deleteTokensByValue(String token) {
         try (PreparedStatement ps = connection.prepareStatement("delete from tokens where token = ?")) {
             ps.setString(1, token);
             return ps.executeUpdate();
@@ -267,7 +298,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public int deleteTokens(String slug) {
+    public synchronized int deleteTokens(String slug) {
         try (PreparedStatement ps = connection.prepareStatement("delete from tokens where slug = ?")) {
             ps.setString(1, slug);
             return ps.executeUpdate();
@@ -276,7 +307,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public String getSettings(String key) {
+    public synchronized String getSettings(String key) {
         try (PreparedStatement ps = connection.prepareStatement("select value from settings where key = ?")) {
             ps.setString(1, key);
             try (ResultSet rs = ps.executeQuery()) {
@@ -287,7 +318,7 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void putSettings(String key, String value) {
+    public synchronized void putSettings(String key, String value) {
         final String query = """
             INSERT INTO settings (key, value) VALUES (?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -301,7 +332,15 @@ public class ConfigDb implements AutoCloseable {
         }
     }
 
-    public void deleteSettings(String key) {
+    synchronized int busyTimeout() {
+        try (Statement stmt = connection.createStatement(); ResultSet rs = stmt.executeQuery("PRAGMA busy_timeout")) {
+            return rs.getInt(1);
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public synchronized void deleteSettings(String key) {
         try (PreparedStatement ps = connection.prepareStatement("delete from settings where key = ?")) {
             ps.setString(1, key);
             ps.executeUpdate();

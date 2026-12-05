@@ -80,7 +80,7 @@ class PlayRunnerTest {
 
     @Test
     void shouldFailWhenThereIsNoClient() {
-        var runner = new DetachedPlayRunner(() -> dbFile);
+        var runner = new DetachedPlayRunner(() -> ConfigDb.open(dbFile));
 
         assertThatThrownBy(() -> runner.run(runnerOptions()))
             .isInstanceOf(RuntimeException.class)
@@ -144,7 +144,7 @@ class PlayRunnerTest {
                 });
 
             expectedLogFile = ClientRunner.logFile(SLUG);
-            return new DetachedPlayRunner(() -> dbFile).run(runnerOptions());
+            return new DetachedPlayRunner(() -> ConfigDb.open(dbFile)).run(runnerOptions());
         }
     }
 
