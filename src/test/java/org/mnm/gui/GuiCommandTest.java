@@ -39,6 +39,7 @@ import org.mnm.client.ClientRunner;
 import org.mnm.client.InstallerOptions;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
+import org.mnm.config.ConfigDbProvider;
 import org.mnm.config.ConfigDbSettingsStore;
 import org.mnm.config.SettingsStore;
 import org.mnm.config.Token;
@@ -47,6 +48,7 @@ import org.mnm.events.ClientEventHandler;
 import org.mnm.release.ReleaseChecker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.io.CleanupMode.NEVER;
 import static org.mnm.ApiServerStubs.stubAccountLogin;
 import static org.mnm.ApiServerStubs.stubGameVersions;
@@ -157,6 +159,31 @@ class GuiCommandTest {
     }
 
     @Test
+    void shouldCloseSharedConfigDbWhenWindowIsClosed(@TempDir Path tempDir) {
+        try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
+            final ConfigDb configDb = configDbProvider.get();
+            configDb.close();
+
+            GuiCommand.configDbCloser(configDbProvider).windowClosed(null);
+
+            assertThat(catchThrowable(configDb::getClients)).isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    @Test
+    void shouldCloseSharedConfigDbOnWindowCloseOnlyAfterBackgroundTaskReleasesIt(@TempDir Path tempDir) {
+        try (ConfigDbProvider configDbProvider = new ConfigDbProvider(() -> tempDir.resolve("config.db"))) {
+            final ConfigDb backgroundTask = configDbProvider.get();
+
+            GuiCommand.configDbCloser(configDbProvider).windowClosed(null);
+
+            assertThat(backgroundTask.getClients()).isEmpty();
+            backgroundTask.close();
+            assertThat(catchThrowable(backgroundTask::getClients)).isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    @Test
     void shouldSetCacheOptionsOnFirstStartAndClearCacheOnNextStart(@TempDir Path tempDir) throws Exception {
         final Path dbFile = tempDir.resolve("config.db");
         final Path clientPath = tempDir.resolve("client");
@@ -173,7 +200,7 @@ class GuiCommandTest {
 
         final SettingsStore settingsStore = new ConfigDbSettingsStore(() -> dbFile);
         final AtomicReference<CompletableFuture<CacheCleaner.Result>> cleanup = new AtomicReference<>();
-        final Runnable cacheCleanupAction = () -> cleanup.set(GuiCommand.startCacheCleanup(() -> dbFile, new CacheHandler(settingsStore, downloads)));
+        final Runnable cacheCleanupAction = () -> cleanup.set(GuiCommand.startCacheCleanup(() -> ConfigDb.open(dbFile), new CacheHandler(settingsStore, downloads)));
 
         GuiCommand.initCacheAndStartCleanup(new CacheHandler(settingsStore, downloads), cacheCleanupAction);
 
@@ -201,7 +228,7 @@ class GuiCommandTest {
             configDb.addClient(new Client("mnm", "1.2.3", UPDATED, clientPath));
         }
 
-        final CacheCleaner.Result result = GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
+        final CacheCleaner.Result result = GuiCommand.startCacheCleanup(() -> ConfigDb.open(dbFile), cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
 
         assertThat(result).isEqualTo(new CacheCleaner.Result(1, 5));
         assertThat(clientPath.resolve("downloads/bundles")).doesNotExist();
@@ -223,13 +250,13 @@ class GuiCommandTest {
         ClientEventHandler.getInstance().clear();
         ClientEventHandler.getInstance().register((CacheListener) events::incrementAndGet);
         try {
-            GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, downloads)).get(10, TimeUnit.SECONDS);
+            GuiCommand.startCacheCleanup(() -> ConfigDb.open(dbFile), cacheHandler(dbFile, downloads)).get(10, TimeUnit.SECONDS);
             // Waits for the event sent to the Swing thread
             SwingUtilities.invokeAndWait(() -> {});
             assertThat(oldFile).doesNotExist();
             assertThat(events.get()).isEqualTo(1);
 
-            GuiCommand.startCacheCleanup(() -> dbFile, cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
+            GuiCommand.startCacheCleanup(() -> ConfigDb.open(dbFile), cacheHandler(dbFile, tempDir.resolve("downloads"))).get(10, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {});
             assertThat(events.get()).isEqualTo(1);
         } finally {
@@ -343,7 +370,7 @@ class GuiCommandTest {
 
         try (MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
 
-            ClientStatus clientStatus = GuiCommand.storeSlug(() -> dbFile, "mnm-test");
+            ClientStatus clientStatus = GuiCommand.storeSlug(() -> ConfigDb.open(dbFile), "mnm-test");
 
             assertThat(clientStatus.client().slug()).isEqualTo("mnm-test");
             assertThat(clientStatus.validToken()).isTrue();
@@ -363,7 +390,7 @@ class GuiCommandTest {
             addClients(configDb, tempDir, "mnm-test");
         }
 
-        ClientStatus clientStatus = GuiCommand.logout(() -> dbFile, "mnm-test");
+        ClientStatus clientStatus = GuiCommand.logout(() -> ConfigDb.open(dbFile), "mnm-test");
 
         assertThat(clientStatus.client().slug()).isEqualTo("mnm-test");
         assertThat(clientStatus.validToken()).isFalse();

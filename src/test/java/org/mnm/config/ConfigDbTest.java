@@ -3,7 +3,12 @@ package org.mnm.config;
 import java.io.File;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Nested;
@@ -57,6 +62,72 @@ class ConfigDbTest {
             testDatabase.assertThatTable(CLIENTS_TABLE_NAME).isEmpty();
             testDatabase.assertThatTable(TOKENS_TABLE_NAME).isEmpty();
             testDatabase.assertThatTable(SETTINGS_TABLE_NAME).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldSetBusyTimeout(@TempDir Path tempDir) {
+        try (ConfigDb config = ConfigDb.open(testConfigDatabase(tempDir))) {
+            assertThat(config.busyTimeout()).isEqualTo(ConfigDb.BUSY_TIMEOUT_MS);
+        }
+    }
+
+    @Test
+    void shouldReleaseAndNotCloseSharedInstanceOnClose(@TempDir Path tempDir) {
+        final List<ConfigDb> released = new ArrayList<>();
+        final ConfigDb shared = ConfigDb.openShared(testConfigDatabase(tempDir), released::add);
+
+        shared.close();
+
+        assertThat(released).containsExactly(shared);
+        assertThat(shared.getClients()).isEmpty();
+        shared.closeShared();
+        assertThat(catchThrowable(shared::getClients)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void shouldCloseNotSharedInstanceOnClose(@TempDir Path tempDir) {
+        final ConfigDb config = ConfigDb.open(testConfigDatabase(tempDir));
+
+        config.close();
+
+        assertThat(catchThrowable(config::getClients)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void shouldAcceptConcurrentWritesOnSharedInstance(@TempDir Path tempDir) throws Exception {
+        final int threads = 8;
+        final int writesPerThread = 25;
+        final ConfigDb shared = ConfigDb.openShared(testConfigDatabase(tempDir), _ -> {
+        });
+        final CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(threads)) {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                final int thread = t;
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < writesPerThread; i++) {
+                        shared.putSettings("key-" + thread + "-" + i, "value");
+                        shared.getSettings("key-" + thread + "-" + i);
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        }
+
+        try (ConfigDb config = ConfigDb.open(testConfigDatabase(tempDir))) {
+            for (int t = 0; t < threads; t++) {
+                for (int i = 0; i < writesPerThread; i++) {
+                    assertThat(config.getSettings("key-" + t + "-" + i)).isEqualTo("value");
+                }
+            }
+        } finally {
+            shared.closeShared();
         }
     }
 
