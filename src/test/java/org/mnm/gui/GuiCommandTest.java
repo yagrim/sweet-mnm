@@ -535,11 +535,26 @@ class GuiCommandTest {
 
             GuiState guiState = GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
 
-            assertThat(messages).isEmpty();
+            assertThat(messages).containsExactly(GuiCommand.TOKEN_MALFORMED_MESSAGE.formatted("Login"));
+            assertThat(configDb.getTokens("mnm")).extracting(Token::token).containsExactly("malformed-token");
             sessionMock.verifyNoInteractions();
             assertThat(guiState.selectedSlug()).isEqualTo("mnm");
             assertThat(guiState.clientStatus().client()).isEqualTo(new Client("mnm", "1.2.3", UPDATED, tempDir));
             assertThat(guiState.clientStatus().validToken()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldAskForRefreshWhenTokenIsMalformedAndCredentialsAreStored(@TempDir Path tempDir) {
+        final List<String> messages = new ArrayList<>();
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            configDb.addClient(new Client("mnm", "1.2.3", UPDATED, tempDir));
+            configDb.addToken(new Token("mnm", "malformed-token"));
+
+            GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of(STORE_CREDENTIALS_KEY, "true")), messages::add);
+
+            assertThat(messages).containsExactly(GuiCommand.TOKEN_MALFORMED_MESSAGE.formatted("Refresh"));
         }
     }
 

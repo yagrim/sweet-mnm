@@ -71,6 +71,10 @@ public class GuiCommand implements Command {
         The access token has been revoked.
         Click %s to get a new one.""";
 
+    static final String TOKEN_MALFORMED_MESSAGE = """
+        The stored access token is not valid.
+        Click %s to get a new one.""";
+
     static final String GUI_STATE_FAILED_MESSAGE = "Could not load client information.";
 
     @FunctionalInterface
@@ -343,21 +347,30 @@ public class GuiCommand implements Command {
 
     // Consumer only for tests
     static GuiState initGuiState(ConfigDb configDb, String apiEndpoint, ReleaseChecker releaseChecker,
-                                 SettingsStore settingsStore, Consumer<String> onVersionCheckFailure) {
+                                 SettingsStore settingsStore, Consumer<String> onWarning) {
+        // Before the version check, so that an API error does not hide this warning
+        final List<String> malformedTokenSlugs = ClientStatus.findMalformedTokens(configDb);
+        if (!malformedTokenSlugs.isEmpty()) {
+            logger.info("Malformed tokens for slugs: {}", malformedTokenSlugs);
+            onWarning.accept(TOKEN_MALFORMED_MESSAGE.formatted(loginButtonText(settingsStore)));
+        }
         try {
             ClientStatus.updateVersions(configDb, apiEndpoint);
         } catch (ReauthenticationRequiredException e) {
             logger.info("Token rejected by the server: {}", e.getMessage());
-            // Same condition that the GUI uses to select the button label
-            final boolean storedCredentials = new CredentialsHandler(settingsStore).isStoreCredentials();
-            onVersionCheckFailure.accept(TOKEN_REJECTED_MESSAGE.formatted(storedCredentials ? "Refresh" : "Login"));
+            onWarning.accept(TOKEN_REJECTED_MESSAGE.formatted(loginButtonText(settingsStore)));
         } catch (RuntimeException e) {
             logger.info("Could not validate client versions: {}", e.getMessage());
-            onVersionCheckFailure.accept(VERSION_CHECK_FAILED_MESSAGE);
+            onWarning.accept(VERSION_CHECK_FAILED_MESSAGE);
         }
         return guiStateBuilder(configDb, configDb.getSettings(SELECTED_SLUG_KEY))
             .newRelease(releaseChecker.findNewRelease(settingsStore).orElse(null))
             .build();
+    }
+
+    // Same condition that the GUI uses to select the button label
+    private static String loginButtonText(SettingsStore settingsStore) {
+        return new CredentialsHandler(settingsStore).isStoreCredentials() ? "Refresh" : "Login";
     }
 
     // "First start" is a start where the auto-clear option is not in the Config DB. For example:

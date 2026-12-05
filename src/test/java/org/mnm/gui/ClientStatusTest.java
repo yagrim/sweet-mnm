@@ -113,6 +113,21 @@ class ClientStatusTest {
     }
 
     @Test
+    void shouldFindMalformedTokensWithoutDeletingThem(@TempDir Path tempDir) {
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addClient(new Client(OTHER_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addToken(new Token(TEST_SLUG, "malformed-token"));
+            configDb.addToken(new Token(OTHER_SLUG, expiredToken()));
+
+            List<String> slugs = ClientStatus.findMalformedTokens(configDb);
+
+            assertThat(slugs).containsExactly(TEST_SLUG);
+            assertThat(configDb.getTokens()).extracting(Token::slug).containsExactlyInAnyOrder(TEST_SLUG, OTHER_SLUG);
+        }
+    }
+
+    @Test
     void shouldIgnoreMalformedTokenWhenUpdatingVersions(@TempDir Path tempDir) {
         final String validToken = TestUtils.testToken(Instant.now().plus(5, MINUTES));
 

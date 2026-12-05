@@ -1,6 +1,7 @@
 package org.mnm.gui;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +69,19 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
     }
 
     /**
+     * Returns the slugs of the tokens that cannot be parsed. The tokens stay in the database.
+     */
+    static List<String> findMalformedTokens(ConfigDb configDb) {
+        final List<String> slugs = new ArrayList<>();
+        for (Token token : configDb.getTokens()) {
+            if (parseClaims(token).isEmpty()) {
+                slugs.add(token.slug());
+            }
+        }
+        return slugs;
+    }
+
+    /**
      * Reads the status of a client from the database, without API calls.
      * The client is kept when its token is missing, expired or malformed.
      */
@@ -91,7 +105,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
         try {
             return Optional.of(JwtParser.parse(token.token()));
         } catch (IllegalArgumentException e) {
-            logger.warn("Ignoring malformed token for slug {}: {}", token.slug(), e.getMessage());
+            logger.warn("Malformed token for slug {}: {}", token.slug(), e.getMessage());
             return Optional.empty();
         }
     }
