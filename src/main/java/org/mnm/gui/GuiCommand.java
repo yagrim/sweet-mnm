@@ -54,7 +54,6 @@ import static org.mnm.config.Environment.NATIVE_IMAGE;
 import static org.mnm.config.Environment.getWorkDir;
 import static org.mnm.config.Settings.readUiScaling;
 import static org.mnm.config.SettingsStore.SELECTED_SLUG_KEY;
-import static org.mnm.gui.MessageDialog.showErrorMessageDialogSync;
 import static org.mnm.tools.FileUtils.installClasspathResource;
 
 public class GuiCommand implements Command {
@@ -266,8 +265,8 @@ public class GuiCommand implements Command {
                     .supplyAsync(() -> guiStateSupplier.get())
                     .whenComplete((guiState, error) -> SwingUtilities.invokeLater(() -> {
                         if (error != null) {
-                            logger.error(GUI_STATE_FAILED_MESSAGE, error);
-                            showErrorMessageDialogSync(GUI_STATE_FAILED_MESSAGE);
+
+                            handleGuiStateFailure(error, MessageDialog::showErrorMessageDialogSync);
                             return;
                         }
                         postInitAction.run(guiState);
@@ -279,6 +278,13 @@ public class GuiCommand implements Command {
         } catch (InvocationTargetException e) {
             throw new IllegalStateException("Failed to start the GUI", e.getCause());
         }
+    }
+
+    // Without a refresh, all buttons stay disabled. An empty client status enables Login.
+    static void handleGuiStateFailure(Throwable error, Consumer<String> errorDialog) {
+        logger.error(GUI_STATE_FAILED_MESSAGE, error);
+        ClientEventHandler.getInstance().refresh(new ClientStatus(null, false, null));
+        errorDialog.accept(GUI_STATE_FAILED_MESSAGE);
     }
 
     private void postInitializeSwing(GuiState guiState) {

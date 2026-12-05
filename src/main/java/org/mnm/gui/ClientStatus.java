@@ -35,7 +35,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
      */
     static void updateVersions(ConfigDb configDb, String apiEndpoint) {
         final Optional<Token> validToken = configDb.getTokens().stream()
-            .filter(token -> !JwtParser.parse(token.token()).isExpired())
+            .filter(token -> parseClaims(token).filter(claims -> !claims.isExpired()).isPresent())
             .findFirst();
         if (validToken.isEmpty()) {
             logger.debug("No valid token found: skipping version check");
@@ -69,7 +69,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
 
     /**
      * Reads the status of a client from the database, without API calls.
-     * The client is kept when its token is missing or expired.
+     * The client is kept when its token is missing, expired or malformed.
      */
     static ClientStatus read(ConfigDb configDb, String slug) {
         Client client = configDb.getClient(slug);
@@ -78,12 +78,22 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
         }
         List<Token> tokens = configDb.getTokens(slug);
         if (!tokens.isEmpty()) {
-            JwtParser.JwtClaims tokenClaims = JwtParser.parse(tokens.get(0).token());
-            if (!tokenClaims.isExpired()) {
-                return new ClientStatus(client, true, tokenClaims.expirationTime());
+            Optional<JwtParser.JwtClaims> tokenClaims = parseClaims(tokens.get(0));
+            if (tokenClaims.isPresent() && !tokenClaims.get().isExpired()) {
+                return new ClientStatus(client, true, tokenClaims.get().expirationTime());
             }
         }
         return new ClientStatus(client, false, null);
+    }
+
+    // A malformed token is not valid. It must not stop the GUI startup.
+    private static Optional<JwtParser.JwtClaims> parseClaims(Token token) {
+        try {
+            return Optional.of(JwtParser.parse(token.token()));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Ignoring malformed token for slug {}: {}", token.slug(), e.getMessage());
+            return Optional.empty();
+        }
     }
 
     public boolean statusIs(Client.Status status) {

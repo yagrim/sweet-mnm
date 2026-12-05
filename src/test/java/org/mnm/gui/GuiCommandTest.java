@@ -45,6 +45,7 @@ import org.mnm.config.SettingsStore;
 import org.mnm.config.Token;
 import org.mnm.events.CacheListener;
 import org.mnm.events.ClientEventHandler;
+import org.mnm.events.Refreshable;
 import org.mnm.release.ReleaseChecker;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -520,6 +521,41 @@ class GuiCommandTest {
 
             assertThat(guiState.newRelease()).isEqualTo("1.5.0");
             assertThat(guiState.slugs()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldInitGuiStateWhenSelectedClientHasMalformedToken(@TempDir Path tempDir) {
+        final List<String> messages = new ArrayList<>();
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
+             MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
+            configDb.addClient(new Client("mnm", "1.2.3", UPDATED, tempDir));
+            configDb.addToken(new Token("mnm", "malformed-token"));
+
+            GuiState guiState = GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
+
+            assertThat(messages).isEmpty();
+            sessionMock.verifyNoInteractions();
+            assertThat(guiState.selectedSlug()).isEqualTo("mnm");
+            assertThat(guiState.clientStatus().client()).isEqualTo(new Client("mnm", "1.2.3", UPDATED, tempDir));
+            assertThat(guiState.clientStatus().validToken()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRefreshWithEmptyClientStatusAndShowErrorWhenGuiStateFails() {
+        final List<ClientStatus> refreshed = new ArrayList<>();
+        final List<String> messages = new ArrayList<>();
+        ClientEventHandler.getInstance().clear();
+        ClientEventHandler.getInstance().register((Refreshable) refreshed::add);
+        try {
+            GuiCommand.handleGuiStateFailure(new IllegalStateException("Config DB error"), messages::add);
+
+            assertThat(refreshed).containsExactly(new ClientStatus(null, false, null));
+            assertThat(messages).containsExactly(GuiCommand.GUI_STATE_FAILED_MESSAGE);
+        } finally {
+            ClientEventHandler.getInstance().clear();
         }
     }
 

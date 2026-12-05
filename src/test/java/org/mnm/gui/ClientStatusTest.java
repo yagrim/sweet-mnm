@@ -54,6 +54,11 @@ class ClientStatusTest {
     }
 
     @Test
+    void shouldReadClientStatusWhenTokenIsMalformed(@TempDir Path tempDir) {
+        shouldReadClientStatusWithoutValidToken("malformed-token", tempDir);
+    }
+
+    @Test
     void shouldReadClientStatusWhenTokenIsMissing(@TempDir Path tempDir) {
         shouldReadClientStatusWithoutValidToken(null, tempDir);
     }
@@ -99,6 +104,43 @@ class ClientStatusTest {
              MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
             configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
             configDb.addToken(new Token(TEST_SLUG, expiredToken()));
+
+            ClientStatus.updateVersions(configDb, API_BASE_URL);
+
+            sessionMock.verifyNoInteractions();
+            assertThat(configDb.getClient(TEST_SLUG).status()).isEqualTo(UPDATED);
+        }
+    }
+
+    @Test
+    void shouldIgnoreMalformedTokenWhenUpdatingVersions(@TempDir Path tempDir) {
+        final String validToken = TestUtils.testToken(Instant.now().plus(5, MINUTES));
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
+             MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
+            configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addClient(new Client(OTHER_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addToken(new Token(TEST_SLUG, "malformed-token"));
+            configDb.addToken(new Token(OTHER_SLUG, validToken));
+
+            Session session = Mockito.mock(Session.class);
+            when(session.getSlugs()).thenReturn(List.of(OTHER_SLUG));
+            when(session.getGameVersion(OTHER_SLUG)).thenReturn(new GameVersion(OTHER_SLUG, "2.0.0", null, null));
+            sessionMock.when(() -> Session.login(anyString(), any())).thenReturn(session);
+
+            ClientStatus.updateVersions(configDb, API_BASE_URL);
+
+            sessionMock.verify(() -> Session.login(eq(validToken), any()), Mockito.times(1));
+            assertThat(configDb.getClient(OTHER_SLUG).status()).isEqualTo(NEEDS_UPDATE);
+        }
+    }
+
+    @Test
+    void shouldNotCallApiWhenAllTokensAreMalformed(@TempDir Path tempDir) {
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
+             MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
+            configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addToken(new Token(TEST_SLUG, "malformed-token"));
 
             ClientStatus.updateVersions(configDb, API_BASE_URL);
 
