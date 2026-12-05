@@ -2,11 +2,13 @@ package org.mnm.gui;
 
 import javax.swing.JLabel;
 import javax.swing.JProgressBar;
+import javax.swing.SwingUtilities;
 import java.awt.Color;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mnm.gui.DualProgressPanel.FileCounterBar;
 import org.mnm.gui.DualProgressPanel.FileSizeBar;
@@ -14,6 +16,7 @@ import org.mnm.gui.DualProgressPanel.ProgressBarPanel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(RunOnEdtExtension.class)
 class ProgressBarPanelTest {
 
     private JLabel label;
@@ -278,6 +281,11 @@ class ProgressBarPanelTest {
             assertThat(label.getText()).isEqualTo("Test label... 3 of 100 MB");
         }
 
+    }
+
+    @Test
+    void shouldRunOnEventDispatchThread() {
+        assertThat(SwingUtilities.isEventDispatchThread()).isTrue();
     }
 
     private void assertProgressValues(int min, int max, int value) {
