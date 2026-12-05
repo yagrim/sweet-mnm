@@ -68,16 +68,10 @@ public class GeneralOptionsPanel extends BaseOptionsPanel
                 initConsoleWindow(true);
             });
         }
-        debugOption.addActionListener(_ -> {
-            boolean selected = debugOption.isSelected();
-            initConsoleWindow(selected);
-            settingsStore.putBoolean(DEBUG_KEY, selected);
-        });
+        debugOption.addActionListener(_ -> initConsoleWindow(debugOption.isSelected()));
 
         inMemoryHashingOption = new CheckboxOption("In-memory hashing", settingsStore, IN_MEMORY_HASHING_KEY, true);
         inMemoryHashingOption.setActionCommand("in-memory-hashing");
-        inMemoryHashingOption.addActionListener(_ ->
-            settingsStore.putBoolean(IN_MEMORY_HASHING_KEY, inMemoryHashingOption.isSelected()));
 
         clearCache.addActionListener(_ -> handleClearCache(parent, clearCache));
 
