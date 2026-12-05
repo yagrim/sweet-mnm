@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
@@ -124,6 +126,39 @@ class GeneralOptionsPanelTest {
 
         assertThat(settings.get(DEBUG_KEY)).isEqualTo("true");
         assertThat(settings.get(IN_MEMORY_HASHING_KEY)).isEqualTo("false");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "debugOption, " + DEBUG_KEY,
+        "inMemoryHashingOption, " + IN_MEMORY_HASHING_KEY
+    })
+    void shouldWriteCheckboxSettingOnlyOneTimePerClick(String fieldName, String settingKey) {
+        List<String> writtenKeys = new ArrayList<>();
+        InMemorySettingsStore delegate = new InMemorySettingsStore(Map.of());
+        SettingsStore settings = new SettingsStore() {
+            @Override
+            public String get(String key) {
+                return delegate.get(key);
+            }
+
+            @Override
+            public void put(String key, String value) {
+                writtenKeys.add(key);
+                delegate.put(key, value);
+            }
+
+            @Override
+            public void delete(String key) {
+                delegate.delete(key);
+            }
+        };
+        GeneralOptionsPanel panel = panel(settings);
+        writtenKeys.clear();
+
+        option(panel, fieldName).doClick();
+
+        assertThat(writtenKeys).containsExactly(settingKey);
     }
 
     @Test
