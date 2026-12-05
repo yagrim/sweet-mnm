@@ -145,7 +145,7 @@ public class GuiCommand implements Command {
         this.credentialsHandler = new CredentialsHandler(settingsStore);
         this.cacheHandler = new CacheHandler(settingsStore, Environment.getDownloadsLocation());
         this.repairAction = (slug, status, inMemoryHashing) -> repairClient(configDbSupplier, slug, status, inMemoryHashing);
-        this.runAction = closeConfigDbAfterStart(new DetachedPlayRunner(configDbSupplier), configDbProvider);
+        this.runAction = new DetachedPlayRunner(configDbSupplier);
         this.loginAction = (username, password) -> login(configDbSupplier, username, password);
         this.logoutAction = slug -> logout(configDbSupplier, slug);
         this.selectSlugAction = slug -> storeSlug(configDbSupplier, slug);
@@ -304,20 +304,6 @@ public class GuiCommand implements Command {
             @Override
             public void windowClosed(WindowEvent e) {
                 configDbProvider.closeWhenIdle();
-            }
-        };
-    }
-
-    // The GUI does not use the Config DB while the game runs, possibly for hours.
-    // Without an open connection, a replaced DB file does not cause write errors, and no lock can stay.
-    // The close runs after the current Swing event: the "client started" event of the Play button
-    // refreshes the panels, and the panels read settings after the game starts.
-    static PlayAction closeConfigDbAfterStart(PlayAction playAction, ConfigDbProvider configDbProvider) {
-        return options -> {
-            try {
-                return playAction.run(options);
-            } finally {
-                SwingUtilities.invokeLater(configDbProvider::closeWhenIdle);
             }
         };
     }

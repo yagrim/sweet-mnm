@@ -1,6 +1,7 @@
 package org.mnm.config;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -9,6 +10,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -163,5 +166,110 @@ class ConfigDbProviderTest {
         }
 
         assertThat(instances).hasSize(1);
+    }
+
+    @Test
+    void shouldScheduleIdleCloseOnlyWhenLastUserReleasesTheInstance(@TempDir Path tempDir) {
+        final ScheduledThreadPoolExecutor executor = newExecutor();
+        try (ConfigDbProvider provider = new ConfigDbProvider(() -> tempDir.resolve("config.db"), Duration.ofHours(1), executor)) {
+            final ConfigDb first = provider.get();
+            final ConfigDb second = provider.get();
+            first.close();
+
+            assertThat(executor.getQueue()).isEmpty();
+
+            second.close();
+
+            assertThat(executor.getQueue()).hasSize(1);
+            assertThat(first.getClients()).isEmpty();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldCloseConnectionWhenIdleTimeoutExpires(@TempDir Path tempDir) throws Exception {
+        final ScheduledThreadPoolExecutor executor = newExecutor();
+        try (ConfigDbProvider provider = new ConfigDbProvider(() -> tempDir.resolve("config.db"), Duration.ZERO, executor)) {
+            final ConfigDb configDb = provider.get();
+            configDb.close();
+
+            // The executor has one thread, so this task runs after the idle close
+            executor.submit(() -> { }).get();
+
+            assertThat(catchThrowable(configDb::getClients)).isInstanceOf(RuntimeException.class);
+            assertThat(provider.get()).isNotSameAs(configDb);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldCancelIdleCloseWhenNewUserArrives(@TempDir Path tempDir) {
+        final ScheduledThreadPoolExecutor executor = newExecutor();
+        try (ConfigDbProvider provider = new ConfigDbProvider(() -> tempDir.resolve("config.db"), Duration.ofHours(1), executor)) {
+            final ConfigDb configDb = provider.get();
+            configDb.close();
+
+            final ConfigDb again = provider.get();
+
+            assertThat(executor.getQueue()).isEmpty();
+            assertThat(again).isSameAs(configDb);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldCancelIdleCloseOnImmediateClose(@TempDir Path tempDir) {
+        final ScheduledThreadPoolExecutor executor = newExecutor();
+        try {
+            final ConfigDbProvider provider = new ConfigDbProvider(() -> tempDir.resolve("config.db"), Duration.ofHours(1), executor);
+            provider.get().close();
+
+            provider.close();
+
+            assertThat(executor.getQueue()).isEmpty();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldNotCloseWhenIdleCloseStartedBeforeNewUserArrived(@TempDir Path tempDir) throws Exception {
+        final AtomicReference<Thread> closeThread = new AtomicReference<>();
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, task -> {
+            final Thread thread = new Thread(task);
+            closeThread.set(thread);
+            return thread;
+        });
+        try (ConfigDbProvider provider = new ConfigDbProvider(() -> tempDir.resolve("config.db"), Duration.ZERO, executor)) {
+            final ConfigDb configDb;
+            synchronized (provider) {
+                provider.get().close();
+                // The idle close starts, and waits for the provider lock that this thread holds
+                while (closeThread.get() == null || closeThread.get().getState() != Thread.State.BLOCKED) {
+                    Thread.onSpinWait();
+                }
+                configDb = provider.get();
+            }
+            executor.submit(() -> { }).get();
+
+            assertThat(configDb.getClients()).isEmpty();
+            assertThat(provider.users()).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldUseTenSecondsIdleTimeoutByDefault() {
+        assertThat(ConfigDbProvider.DEFAULT_IDLE_TIMEOUT).isEqualTo(Duration.ofSeconds(10));
+    }
+
+    private static ScheduledThreadPoolExecutor newExecutor() {
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        executor.setRemoveOnCancelPolicy(true);
+        return executor;
     }
 }
