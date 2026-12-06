@@ -469,6 +469,22 @@ class GuiCommandTest {
     }
 
     @Test
+    void shouldInitGuiStateWithoutWarningWhenTokenIsMalformed(@TempDir Path tempDir) {
+        final List<String> messages = new ArrayList<>();
+
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
+            configDb.addClient(testClient());
+            configDb.addToken(new Token("mnm", "malformed-token"));
+
+            GuiState guiState = GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
+
+            // A malformed token is ignored (same as expired), so the version check is skipped without a warning
+            assertThat(messages).isEmpty();
+            assertThat(guiState.clientStatus().validToken()).isFalse();
+        }
+    }
+
+    @Test
     void shouldInitGuiStateWithUpdatedVersions(@TempDir Path tempDir) {
         final List<String> messages = new ArrayList<>();
 

@@ -267,7 +267,8 @@ public class GuiCommand implements Command {
                     .whenComplete((guiState, error) -> SwingUtilities.invokeLater(() -> {
                         if (error != null) {
                             logger.error(GUI_STATE_FAILED_MESSAGE, error);
-                            showErrorMessageDialogSync(GUI_STATE_FAILED_MESSAGE);
+                            String message = error.getCause() != null ? error.getCause().getMessage() : error.getMessage();
+                            showErrorMessageDialogSync(GUI_STATE_FAILED_MESSAGE + "\n" + message);
                             return;
                         }
                         postInitAction.run(guiState);

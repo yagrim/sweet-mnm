@@ -125,7 +125,7 @@ class ClientInstallerTest {
 
             assertThatThrownBy(() -> installer.install(options, tempDir, INSTALLING, null))
                 .isInstanceOf(PanicException.class)
-                .hasMessage("All token(s) expired: run 'install --username ...' to create a new one");
+                .hasMessage("No valid token(s) found: run 'install --username ...' to create a new one");
         }
     }
 

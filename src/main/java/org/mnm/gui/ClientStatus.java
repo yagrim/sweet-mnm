@@ -3,7 +3,6 @@ package org.mnm.gui;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -34,20 +33,19 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
      * A token that the API rejects is deleted from the db, so the user can log in again.
      */
     static void updateVersions(ConfigDb configDb, String apiEndpoint) {
-        final Optional<Token> validToken = configDb.getTokens().stream()
-            .filter(token -> !JwtParser.parse(token.token()).isExpired())
-            .findFirst();
-        if (validToken.isEmpty()) {
+        final List<Token> validTokens = configDb.getTokens().stream().filter(t -> t.isValid()).toList();
+        if (validTokens.isEmpty()) {
             logger.debug("No valid token found: skipping version check");
             return;
         }
 
+        final String validToken = validTokens.getFirst().token();
         final Session session;
         try {
-            session = Session.login(validToken.get().token(), Factories.apiConnector(apiEndpoint));
+            session = Session.login(validToken, Factories.apiConnector(apiEndpoint));
         } catch (ReauthenticationRequiredException e) {
             // The token is not expired, so without this the GUI shows it as valid and disables Login button
-            configDb.deleteTokensByValue(validToken.get().token());
+            configDb.deleteTokensByValue(validToken);
             throw e;
         }
         final Map<String, Client> dbClients = configDb.getClients().stream()
@@ -59,7 +57,7 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
                 // New slugs can be added to the account after login, show them without a new login
                 logger.debug("Adding new slug to db: {}", slug);
                 configDb.addClient(new Client(slug, apiVersion, NOT_INSTALLED, getWorkDir()));
-                configDb.addToken(new Token(slug, validToken.get().token()));
+                configDb.addToken(new Token(slug, validToken));
             } else if (client.status() != NOT_INSTALLED && !apiVersion.equals(client.version())) {
                 // Not installed clients keep showing 'Install'
                 configDb.updateClientStatus(slug, NEEDS_UPDATE);
@@ -77,10 +75,11 @@ public record ClientStatus(Client client, boolean validToken, Instant expiresAt)
             return new ClientStatus(null, false, null);
         }
         List<Token> tokens = configDb.getTokens(slug);
+
         if (!tokens.isEmpty()) {
-            JwtParser.JwtClaims tokenClaims = JwtParser.parse(tokens.get(0).token());
-            if (!tokenClaims.isExpired()) {
-                return new ClientStatus(client, true, tokenClaims.expirationTime());
+            Token token = tokens.get(0);
+            if (token.isValid()) {
+                return new ClientStatus(client, true, JwtParser.parse(token.token()).expirationTime());
             }
         }
         return new ClientStatus(client, false, null);

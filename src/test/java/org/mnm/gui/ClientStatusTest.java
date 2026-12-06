@@ -19,6 +19,7 @@ import org.mnm.config.Token;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mnm.TestUtils.expiredToken;
 import static org.mnm.config.Client.Status.NEEDS_UPDATE;
 import static org.mnm.config.Client.Status.NOT_INSTALLED;
@@ -94,7 +95,7 @@ class ClientStatusTest {
     }
 
     @Test
-    void shouldNotCallApiWhenThereIsNoValidToken(@TempDir Path tempDir) {
+    void shouldNotCallApiWhenTokenIsExpired(@TempDir Path tempDir) {
         try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
              MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
             configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
@@ -102,6 +103,21 @@ class ClientStatusTest {
 
             ClientStatus.updateVersions(configDb, API_BASE_URL);
 
+            sessionMock.verifyNoInteractions();
+            assertThat(configDb.getClient(TEST_SLUG).status()).isEqualTo(UPDATED);
+        }
+    }
+
+    @Test
+    void shouldNotCallApiWhenTokenIsMalformed(@TempDir Path tempDir) {
+        try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
+             MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
+            configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
+            configDb.addToken(new Token(TEST_SLUG, "malformed-token"));
+
+            Throwable error = catchThrowable(() -> ClientStatus.updateVersions(configDb, API_BASE_URL));
+
+            assertThat(error).isNull();
             sessionMock.verifyNoInteractions();
             assertThat(configDb.getClient(TEST_SLUG).status()).isEqualTo(UPDATED);
         }
