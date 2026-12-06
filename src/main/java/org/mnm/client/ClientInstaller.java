@@ -83,13 +83,24 @@ public class ClientInstaller {
         this.apiConnector = apiConnector;
         this.downloadsPath = downloadsPath;
         this.eventHandler = ClientEventHandler.getInstance();
-        eventHandler.register(installationMonitor);
     }
 
     public InstallationResult install(InstallerOptions options,
                                       Path workDir,
                                       Client.Status status,
                                       TokenSupplier tokenSupplier) {
+        eventHandler.register(installationMonitor);
+        try {
+            return doInstall(options, workDir, status, tokenSupplier);
+        } finally {
+            eventHandler.unregister(installationMonitor);
+        }
+    }
+
+    private InstallationResult doInstall(InstallerOptions options,
+                                         Path workDir,
+                                         Client.Status status,
+                                         TokenSupplier tokenSupplier) {
 
         Client currentClient;
         Session session;

@@ -1,8 +1,7 @@
 package org.mnm.events;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 import org.mnm.gui.ClientStatus;
 
@@ -18,10 +17,10 @@ public class ClientEventHandler implements
 
     private final Set<EventListener> listeners;
 
+    // The installer sends events on a worker thread while the EDT registers and unregisters listeners.
+    // A copy-on-write set lets each dispatch iterate safely while the set changes.
     private ClientEventHandler() {
-        synchronized (this) {
-            listeners = Collections.synchronizedSet(new HashSet<>());
-        }
+        listeners = new CopyOnWriteArraySet<>();
     }
 
     public static ClientEventHandler getInstance() {
@@ -30,6 +29,10 @@ public class ClientEventHandler implements
 
     public void register(EventListener listener) {
         listeners.add(listener);
+    }
+
+    public void unregister(EventListener listener) {
+        listeners.remove(listener);
     }
 
     public void clear() {

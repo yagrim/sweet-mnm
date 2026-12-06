@@ -70,6 +70,13 @@ public class ProgressBarWindow extends JDialog
     }
 
     @Override
+    public void dispose() {
+        eventHandler.unregister(this);
+        panel.unregister();
+        super.dispose();
+    }
+
+    @Override
     public void repairStart() {
         initButtons();
     }
