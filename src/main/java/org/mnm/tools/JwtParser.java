@@ -4,8 +4,14 @@ import java.time.Instant;
 import java.util.Base64;
 
 import com.google.gson.JsonObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.mnm.client.ClientInstaller;
 
 public class JwtParser {
+
+    private static final Logger logger = LoggerFactory.getLogger(ClientInstaller.class);
 
     private JwtParser() {
     }
@@ -13,6 +19,7 @@ public class JwtParser {
     public static JwtClaims parse(String jwt) {
         final String[] parts = jwt.split("\\.");
         if (parts.length != 3) {
+            logger.debug("Invalid JWT content: {}", jwt);
             throw new InvalidJwtException("Invalid JWT format: expected header.payload.signature");
         }
         return new JwtClaims(parseJson(parts[1]));
