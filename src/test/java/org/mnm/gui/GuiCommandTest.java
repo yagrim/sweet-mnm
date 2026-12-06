@@ -46,7 +46,6 @@ import org.mnm.config.Token;
 import org.mnm.events.CacheListener;
 import org.mnm.events.ClientEventHandler;
 import org.mnm.release.ReleaseChecker;
-import org.mnm.tools.InvalidJwtException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -470,18 +469,18 @@ class GuiCommandTest {
     }
 
     @Test
-    void shouldFailInitGuiStateWithoutWarningWhenTokenIsMalformed(@TempDir Path tempDir) {
+    void shouldInitGuiStateWithoutWarningWhenTokenIsMalformed(@TempDir Path tempDir) {
         final List<String> messages = new ArrayList<>();
 
         try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"))) {
             configDb.addClient(testClient());
             configDb.addToken(new Token("mnm", "malformed-token"));
 
-            Throwable error = catchThrowable(() -> GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add));
+            GuiState guiState = GuiCommand.initGuiState(configDb, API_BASE_URL, Mockito.mock(ReleaseChecker.class), new InMemorySettingsStore(Map.of()), messages::add);
 
-            assertThat(error).isInstanceOf(InvalidJwtException.class);
-            // The GUI shows only the error of the failed GUI state
+            // A malformed token is ignored (same as expired), so the version check is skipped without a warning
             assertThat(messages).isEmpty();
+            assertThat(guiState.clientStatus().validToken()).isFalse();
         }
     }
 

@@ -15,7 +15,6 @@ import org.mnm.api.Session;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.Token;
-import org.mnm.tools.InvalidJwtException;
 
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.time.temporal.ChronoUnit.SECONDS;
@@ -96,7 +95,7 @@ class ClientStatusTest {
     }
 
     @Test
-    void shouldNotCallApiWhenThereIsNoValidToken(@TempDir Path tempDir) {
+    void shouldNotCallApiWhenTokenIsExpired(@TempDir Path tempDir) {
         try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
              MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
             configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
@@ -110,7 +109,7 @@ class ClientStatusTest {
     }
 
     @Test
-    void shouldThrowInvalidJwtExceptionWhenTokenIsMalformed(@TempDir Path tempDir) {
+    void shouldNotCallApiWhenTokenIsMalformed(@TempDir Path tempDir) {
         try (ConfigDb configDb = ConfigDb.open(tempDir.resolve("config.db"));
              MockedStatic<Session> sessionMock = Mockito.mockStatic(Session.class)) {
             configDb.addClient(new Client(TEST_SLUG, CLIENT_VERSION, UPDATED, tempDir));
@@ -118,10 +117,9 @@ class ClientStatusTest {
 
             Throwable error = catchThrowable(() -> ClientStatus.updateVersions(configDb, API_BASE_URL));
 
-            assertThat(error)
-                .isInstanceOf(InvalidJwtException.class)
-                .hasMessage("Invalid JWT format: expected header.payload.signature");
+            assertThat(error).isNull();
             sessionMock.verifyNoInteractions();
+            assertThat(configDb.getClient(TEST_SLUG).status()).isEqualTo(UPDATED);
         }
     }
 
