@@ -49,5 +49,6 @@ a|
 
 == Next steps
 
-* link:../README.adoc#linux-build[Getting Started with the Linux build]
+* link:../README.adoc#linux-build-automatic[Getting Started with the Linux build (automatic installation)]
+* link:../README.adoc#linux-build[Getting Started with the Linux build (manual installation)]
 * link:../README.adoc#windows-build[Getting Started with the Windows build]

@@ -38,13 +38,47 @@ Note however, it won't work on other WINE distributions.
 
 === Which build should I use?
 
-* If UMU is installed, and you are more comfortable with minimal Linux setups, use the <<linux-build,Linux build>>.
+* If UMU is installed, and you are more comfortable with minimal Linux setups, use the Linux build.
+See <<linux-build-automatic>> and <<linux-build>>.
 * If you cannot or don't want to install UMU, use the <<windows-build,Windows build>>.
 
 For the pros and cons of each build and a step-by-step guide, see link:docs/choose-build.adoc[Select the Windows or the Linux build].
 
+[#linux-build-automatic]
+=== Linux build installation (automatic)
+
+The install script downloads the https://github.com/yagrim/sweet-mnm/releases[latest release] and installs it in `~/.local/bin`.
+It requires `curl` and `unzip`.
+
+. Install https://github.com/Open-Wine-Components/umu-launcher[UMU].
+(Optional) To use MangoHud, install MangoHud also.
+. Run the install script:
++
+[source,bash]
+----
+curl -fsSL https://raw.githubusercontent.com/yagrim/sweet-mnm/main/scripts/install.sh | bash
+----
+. Go to the directory where you want to install the game client, and run `sweet gui`.
+For example:
++
+[source,bash]
+----
+mkdir -p ~/Games/mnm-client && cd ~/Games/mnm-client
+sweet gui
+----
++
+IMPORTANT: The first time that you install the game client, Sweet installs it in the directory where you run `sweet gui`.
+Do not run `sweet gui` in the install path of Sweet.
+After the client is installed, Sweet saves its path, and you can run `sweet gui` from any location.
+. Log in and install the client (see <<first-start>>).
+. (Optional) Under "Options", configure MangoHud, the UMU options (GameId, ProtonPath, WinePrefix), the cursor size and the Proton settings.
+
+TIP: To update Sweet, run the install script again.
+It replaces the binary and the libraries.
+It does not change the game client or your settings.
+
 [#linux-build]
-=== Linux build installation
+=== Linux build installation (manual)
 
 . Install https://github.com/Open-Wine-Components/umu-launcher[UMU].
 (Optional) To use MangoHud, install MangoHud also.
