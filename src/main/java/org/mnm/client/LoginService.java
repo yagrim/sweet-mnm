@@ -13,6 +13,7 @@ import org.mnm.api.TokenSupplier;
 import org.mnm.config.Client;
 import org.mnm.config.ConfigDb;
 import org.mnm.config.Token;
+import org.mnm.tools.InvalidJwtException;
 import org.mnm.tools.JwtParser;
 
 import static org.mnm.config.Client.Status.NEEDS_UPDATE;
@@ -91,7 +92,7 @@ public class LoginService {
                 tokenToUpdate = tokens.get(0);
                 if (!session.getToken().equals(tokenToUpdate.token())) {
                     configDb.updateToken(tokenToUpdate.id(), session.getToken());
-                    logger.debug("Replaced valid token: {}, {}", tokenToUpdate.id(), tokenToUpdate.slug());
+                    logger.debug("Replaced token: {}, {}", tokenToUpdate.id(), tokenToUpdate.slug());
                 }
             }
         }
@@ -99,7 +100,14 @@ public class LoginService {
 
     private static Optional<Token> findToken(List<Token> tokens, boolean isExpired) {
         return tokens.stream()
-            .filter(s -> JwtParser.parse(s.token()).isExpired() == isExpired)
+            .filter(s -> {
+                try {
+                    JwtParser.JwtClaims parse = JwtParser.parse(s.token());
+                    return parse.isExpired() == isExpired;
+                } catch (InvalidJwtException e) {
+                    return false;
+                }
+            })
             .findFirst();
     }
 

@@ -23,7 +23,6 @@ import org.mnm.manifest.Manifest;
 import org.mnm.tools.Downloader;
 import org.mnm.tools.FileUtils;
 import org.mnm.tools.HashFunctions;
-import org.mnm.tools.JwtParser;
 import org.mnm.tools.StringUtils;
 import org.mnm.tools.Zstd;
 
@@ -236,16 +235,12 @@ public class ClientInstaller {
     }
 
     public void validateTokens(List<Token> tokens) {
-        Optional<Token> activeToken = findToken(tokens, false);
-        if (!activeToken.isPresent()) {
-            panic("All token(s) expired: run 'install --username ...' to create a new one");
-        }
-    }
-
-    private static Optional<Token> findToken(List<Token> tokens, boolean isExpired) {
-        return tokens.stream()
-            .filter(s -> JwtParser.parse(s.token()).isExpired() == isExpired)
+        Optional<Token> activeToken = tokens.stream()
+            .filter(s -> s.isValid())
             .findFirst();
+        if (!activeToken.isPresent()) {
+            panic("No valid token(s) found: run 'install --username ...' to create a new one");
+        }
     }
 
     record InstallationResult(int invalid, int missing, int orphan) {

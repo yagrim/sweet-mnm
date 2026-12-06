@@ -56,8 +56,17 @@ class JwtParserTest {
         Throwable t = catchThrowable(() -> JwtParser.parse(token));
 
         assertThat(t)
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Invalid JWT");
+            .isInstanceOf(InvalidJwtException.class)
+            .hasMessage("Invalid JWT format: expected header.payload.signature");
+    }
+
+    @Test
+    void shouldFailWhenTokenContentIsNotValid() {
+        Throwable t = catchThrowable(() -> JwtParser.parse("header.%%%.signature"));
+
+        assertThat(t)
+            .isInstanceOf(InvalidJwtException.class)
+            .hasMessage("Invalid JWT content");
     }
 
     @Test
