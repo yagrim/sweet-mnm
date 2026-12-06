@@ -145,6 +145,36 @@ class DualProgressPanelTest {
         });
     }
 
+    @Test
+    void shouldNotUpdateBarsAfterUnregister() throws Exception {
+        final ProgressBarPanel manifest = mockFileCounterBar(1);
+        final FileSizeBar download = mockFileSizeBar(2, 1);
+        final ProgressBarPanel assembly = mockFileSizeBar(3, 2);
+        final DualProgressPanel registered = new DualProgressPanel(manifest, download, assembly, Color.GREEN);
+
+        registered.unregister();
+        final ClientEventHandler eventHandler = ClientEventHandler.getInstance();
+        eventHandler.validationStart(5);
+        eventHandler.dataToDownload(1024L);
+        eventHandler.dataToAssemble(2048L);
+        waitForEdt();
+
+        verifyNoInteractions(manifest, download, assembly);
+    }
+
+    @Test
+    void shouldUpdateBarsFromEventHandlerWhenRegistered() throws Exception {
+        final ProgressBarPanel manifest = mockFileCounterBar(1);
+        final FileSizeBar download = mockFileSizeBar(2, 1);
+        final ProgressBarPanel assembly = mockFileSizeBar(3, 2);
+        new DualProgressPanel(manifest, download, assembly, Color.GREEN);
+
+        ClientEventHandler.getInstance().validationStart(5);
+        waitForEdt();
+
+        verify(manifest, Mockito.times(1)).setMaximum(Mockito.eq(5));
+    }
+
     private static void waitForEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
         });

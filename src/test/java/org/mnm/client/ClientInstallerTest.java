@@ -51,6 +51,7 @@ import static org.mnm.TestUtils.testToken;
 import static org.mnm.TestUtils.validToken;
 import static org.mnm.client.InstallerOptions.FileCheck.xxhsum;
 import static org.mnm.config.Client.Status.INSTALLING;
+import static org.mnm.config.Client.Status.REPAIRING;
 import static org.mnm.config.Client.Status.UPDATED;
 
 
@@ -152,6 +153,34 @@ class ClientInstallerTest {
 
         assertThat(listDirs(tempDir)).containsExactlyInAnyOrder(TEST_SLUG, "downloads");
         assertThat(tempDir.resolve(TEST_SLUG)).isNotEmptyDirectory();
+        try (var testDatabase = ConfigTestDatabase.open(dbFile)) {
+            testDatabase.assertThatTable("clients")
+                .containsClient(new Client(TEST_SLUG, TEST_VERSION, UPDATED, tempDir))
+                .hasRows(1);
+        }
+    }
+
+    @Test
+    void shouldIgnoreStopAfterInstallEnds(WireMockRuntimeInfo wiremock, @TempDir Path tempDir) {
+        stubAccountLogin(VALID_TOKEN);
+        stubGameVersionsForSlugs(wiremock.getHttpBaseUrl(), "mnm-test", TEST_SLUG);
+        stubManifestDownload();
+        stubChunkDownload("a1fd9407db7effaf");
+        stubChunkDownload("3d8638fbc9718fcb");
+        stubChunkDownload("a5700d088b8922a7");
+        stubChunkDownload("31054dae2bb797ad");
+
+        final Path dbFile = tempDir.resolve("stop-after-install.db");
+        try (ConfigDb configDb = ConfigDb.open(dbFile)) {
+            final ApiConnector apiConnector = new ApiConnector(new RestClient(wiremock.getHttpBaseUrl()));
+            final ClientInstaller installer = new ClientInstaller(configDb, apiConnector, tempDir.resolve("downloads"));
+            InstallerOptions options = new InstallerOptions("username", "password", TEST_SLUG, xxhsum);
+            installer.install(options, tempDir, INSTALLING, null);
+
+            ClientEventHandler.getInstance().pause();
+            installer.install(options, tempDir, REPAIRING, null);
+        }
+
         try (var testDatabase = ConfigTestDatabase.open(dbFile)) {
             testDatabase.assertThatTable("clients")
                 .containsClient(new Client(TEST_SLUG, TEST_VERSION, UPDATED, tempDir))

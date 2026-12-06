@@ -66,6 +66,10 @@ public class DualProgressPanel extends JPanel
         SwingUtilities.invokeLater(update);
     }
 
+    public void unregister() {
+        ClientEventHandler.getInstance().unregister(this);
+    }
+
     public void resetProgress() {
         runOnEdt(() -> {
             manifest.reset();
