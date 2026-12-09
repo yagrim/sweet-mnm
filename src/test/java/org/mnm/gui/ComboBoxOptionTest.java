@@ -49,6 +49,78 @@ class ComboBoxOptionTest {
     }
 
     @Test
+    void shouldNotCallListenerWhileSelectionMovesInOpenPopup() {
+        List<Integer> changes = new ArrayList<>();
+        ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, changes::add);
+        JComboBox<Integer> comboBox = option.getComboBox();
+
+        comboBox.firePopupMenuWillBecomeVisible();
+        comboBox.setSelectedItem(2);
+        comboBox.setSelectedItem(3);
+
+        assertThat(changes).isEmpty();
+    }
+
+    @Test
+    void shouldCallListenerOnceWhenPopupCloses() {
+        List<Integer> changes = new ArrayList<>();
+        ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, changes::add);
+        JComboBox<Integer> comboBox = option.getComboBox();
+
+        comboBox.firePopupMenuWillBecomeVisible();
+        comboBox.setSelectedItem(2);
+        comboBox.setSelectedItem(3);
+        comboBox.firePopupMenuWillBecomeInvisible();
+
+        assertThat(changes).containsExactly(3);
+        assertThat(comboBox.getSelectedItem()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldNotCallListenerWhenPopupClosesWithSameValue() {
+        List<Integer> changes = new ArrayList<>();
+        ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, changes::add);
+        JComboBox<Integer> comboBox = option.getComboBox();
+
+        comboBox.firePopupMenuWillBecomeVisible();
+        comboBox.setSelectedItem(2);
+        comboBox.setSelectedItem(1);
+        comboBox.firePopupMenuWillBecomeInvisible();
+
+        assertThat(changes).isEmpty();
+    }
+
+    @Test
+    void shouldRestoreValueWhenPopupIsCanceled() {
+        List<Integer> changes = new ArrayList<>();
+        ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, changes::add);
+        JComboBox<Integer> comboBox = option.getComboBox();
+
+        comboBox.firePopupMenuWillBecomeVisible();
+        comboBox.setSelectedItem(3);
+        comboBox.firePopupMenuCanceled();
+        comboBox.firePopupMenuWillBecomeInvisible();
+
+        assertThat(changes).isEmpty();
+        assertThat(comboBox.getSelectedItem()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCallListenerAgainAfterPopupIsCanceled() {
+        List<Integer> changes = new ArrayList<>();
+        ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, changes::add);
+        JComboBox<Integer> comboBox = option.getComboBox();
+
+        comboBox.firePopupMenuWillBecomeVisible();
+        comboBox.setSelectedItem(3);
+        comboBox.firePopupMenuCanceled();
+        comboBox.firePopupMenuWillBecomeInvisible();
+        comboBox.setSelectedItem(2);
+
+        assertThat(changes).containsExactly(2);
+    }
+
+    @Test
     void shouldEnableAndDisableComboBox() {
         ComboBoxOption<Integer> option = new ComboBoxOption<>(LABEL, ITEMS, 1, _ -> {});
 
