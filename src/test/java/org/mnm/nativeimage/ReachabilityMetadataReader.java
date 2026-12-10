@@ -19,6 +19,9 @@ class ReachabilityMetadataReader {
     record ResourceGlob(String module, String glob) {
     }
 
+    record ReflectionMethod(String type, String name, List<String> parameterTypes) {
+    }
+
     record Downcall(String returnType, List<String> parameterTypes, Options options) {
     }
 
@@ -68,6 +71,25 @@ class ReachabilityMetadataReader {
             .map(resource -> new ResourceGlob(
                 resource.has("module") ? resource.get("module").getAsString() : null,
                 resource.get("glob").getAsString()))
+            .toList();
+    }
+
+    List<ReflectionMethod> reflectionMethods() {
+        final JsonArray reflection = root.getAsJsonArray("reflection");
+        if (reflection == null) {
+            return List.of();
+        }
+        return reflection.asList().stream()
+            .map(JsonElement::getAsJsonObject)
+            .filter(entry -> entry.has("methods"))
+            .flatMap(entry -> entry.getAsJsonArray("methods").asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .map(method -> new ReflectionMethod(
+                    entry.get("type").getAsString(),
+                    method.get("name").getAsString(),
+                    method.has("parameterTypes")
+                        ? method.getAsJsonArray("parameterTypes").asList().stream().map(JsonElement::getAsString).toList()
+                        : List.of())))
             .toList();
     }
 
