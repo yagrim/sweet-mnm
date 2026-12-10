@@ -1561,6 +1561,17 @@
       ]
     },
     {
+      "type": "javax.swing.plaf.basic.BasicComboBoxUI",
+      "methods": [
+        {
+          "name": "loadActionMap",
+          "parameterTypes": [
+            "javax.swing.plaf.basic.LazyActionMap"
+          ]
+        }
+      ]
+    },
+    {
       "type": "javax.swing.plaf.basic.BasicListUI",
       "methods": [
         {
